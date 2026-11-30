@@ -20,6 +20,7 @@ mod tray;
 mod update;
 mod window;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use tao::event::{Event, StartCause, WindowEvent};
@@ -195,9 +196,9 @@ fn hide_from_dock(event_loop: &mut EventLoop<Message>) {
 const fn hide_from_dock(_event_loop: &mut EventLoop<Message>) {}
 
 fn forward_menu_events(proxy: EventLoopProxy<Message>) {
-    MenuEvent::set_event_handler(Some(move |event| {
+    MenuEvent::set_event_handler(Some(Arc::new(move |event| {
         proxy.send_event(Message::Menu(event)).ok();
-    }));
+    })));
 }
 
 fn forward_tray_events(proxy: EventLoopProxy<Message>) {
