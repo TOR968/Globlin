@@ -68,8 +68,8 @@ you to allow it once:
 After that it updates itself like the Windows builds — no need to repeat the steps. Its settings and logs
 are in `~/Library/Application Support/globlin/`; *Run at startup* adds Globlin to
 System Settings > General > Login Items on macOS 13 and later; only macOS 11–12 (or an install made before
-this version) uses `~/Library/LaunchAgents/dev.globlin.app.plist`. Homebrew packages are compared with your local taps, so run
-`brew update` now and then. It is new and tested on one Mac so far — please
+this version) uses `~/Library/LaunchAgents/dev.globlin.app.plist`. Each check runs `brew update-if-needed`, so
+Homebrew's catalog is never more than a day old. It is new and tested on one Mac so far — please
 [open an issue](https://github.com/TOR968/Globlin/issues) when something misbehaves.
 
 ### Linux
@@ -322,9 +322,16 @@ numbers (`1.0.0rc1`, `1.0.0.post1`) is reported as not checked rather than guess
 reads and never runs `scoop update` for you, so an app is only as current as your last bucket refresh.
 Apps installed with `scoop install -g` live under `C:\ProgramData\scoop` and are not listed.
 
-**brew is compared against your local taps**, like scoop against its buckets: Globlin never runs
-`brew update`, so a formula is only as current as your last `brew update` (which brew runs on its own
-before most installs). Both formulae and casks are listed.
+**brew refreshes its catalog the way it does in a terminal.** Each check first runs
+`brew update-if-needed`, which runs `brew update` only when the last one is older than brew's own
+`HOMEBREW_AUTO_UPDATE_SECS` (a day by default), so the check is no slower most of the time. Both formulae
+and casks are listed. A cask that installs or removes a `.pkg` (a JDK, for example) runs part of its
+update as administrator, so its row carries a **Touch ID** tag before you update it. brew asks with
+`sudo`, and Globlin has no terminal for a password prompt, so turn on Touch ID for `sudo` once in a
+terminal: `sed 's/^#auth/auth/' /etc/pam.d/sudo_local.template | sudo tee /etc/pam.d/sudo_local`
+(macOS 14 and later; `sudo rm /etc/pam.d/sudo_local` turns it off). macOS then shows its own Touch ID
+dialog and the update finishes in Globlin. Without it, or when you cancel the dialog, the update is
+skipped with *it needs an administrator password*.
 
 **cargo and go build from source.** Their **Update** runs a real compile, which can take minutes; the row
 keeps spinning until it finishes. Go has no uninstall command, so **Uninstall** on a go

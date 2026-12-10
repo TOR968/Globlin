@@ -3,6 +3,7 @@ use crate::model::{SourceKind, Status};
 
 fn behind(name: &str, current: &str, latest: &str, source: SourceKind) -> Package {
     Package {
+        asks_admin: false,
         name: name.to_string(),
         current: current.to_string(),
         source,
@@ -14,6 +15,7 @@ fn behind(name: &str, current: &str, latest: &str, source: SourceKind) -> Packag
 
 fn current(name: &str) -> Package {
     Package {
+        asks_admin: false,
         name: name.to_string(),
         current: "1.0.0".to_string(),
         source: SourceKind::Npm,
@@ -139,6 +141,7 @@ fn current_and_ignored_packages_never_reach_the_notification() {
         behind("prettier", "3.9.6", "3.10.0", SourceKind::Npm),
         current("typescript"),
         Package {
+            asks_admin: false,
             status: Status::Ignored,
             ..current("npm")
         },

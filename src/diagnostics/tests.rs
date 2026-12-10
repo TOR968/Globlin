@@ -3,6 +3,7 @@ use crate::model::SourceKind;
 
 fn package(name: &str, status: Status) -> Package {
     Package {
+        asks_admin: false,
         name: name.to_string(),
         current: "1.2.3".to_string(),
         source: SourceKind::Npm,

@@ -423,6 +423,7 @@ fn a_package_that_failed_for_another_reason_keeps_its_approval_entry() {
 
 fn outdated(name: &str, source: SourceKind) -> Package {
     Package {
+        asks_admin: false,
         name: name.to_string(),
         current: "1.0.0".to_string(),
         source,
@@ -781,6 +782,30 @@ fn an_in_use_entry_is_replaced_when_reported_again_and_dropped_once_updated() {
     );
 
     assert_eq!(in_use, vec![entry(&git, "tail")]);
+}
+
+#[test]
+fn an_update_that_needed_a_password_is_skipped_not_failed() {
+    let targets = vec![sourced("microsoft-openjdk@21", SourceKind::Brew)];
+    let refused = Failure {
+        refusal: Some(Refusal::NeedsPassword),
+        ..Failure::from("sudo: a terminal is required\n".to_string())
+    };
+
+    let (outcome, steps, _) = driven(&targets, vec![Err(refused)]);
+
+    assert!(outcome.failed.is_empty());
+    assert_eq!(
+        outcome.skipped,
+        vec![Skipped {
+            name: "microsoft-openjdk@21".to_string(),
+            reason: Refusal::NeedsPassword,
+        }]
+    );
+    assert!(steps.contains(&Step::Finished {
+        index: 0,
+        state: RowState::Skipped
+    }));
 }
 
 fn driven(

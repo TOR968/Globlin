@@ -1,13 +1,17 @@
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Output};
 
 use serde::Deserialize;
 
 use super::{find_on_path, hidden_command, not_on_path, run_listing, PackageSource};
-use crate::model::{Installed, SourceKind};
+use crate::model::{Installed, Refusal, SourceKind};
 use crate::Result;
 
 const EXECUTABLE: &str = "brew";
+const SUDO_WITHOUT_TERMINAL: [&str; 2] = [
+    "sudo: a terminal is required",
+    "sudo: a password is required",
+];
 
 pub struct Brew {
     command: PathBuf,
@@ -20,7 +24,11 @@ impl Brew {
     }
 
     fn brew(&self) -> Command {
-        let mut command = hidden_command(&self.command);
+        hidden_command(&self.command)
+    }
+
+    fn brew_change(&self) -> Command {
+        let mut command = self.brew();
         command.env("HOMEBREW_NO_AUTO_UPDATE", "1");
         command
     }
@@ -32,6 +40,7 @@ impl PackageSource for Brew {
     }
 
     fn installed(&self) -> Result<Vec<Installed>> {
+        run_listing(self.brew().arg("update-if-needed")).ok();
         let output = run_listing(self.brew().args(["info", "--json=v2", "--installed"]))?;
         if !output.status.success() {
             return Err(format!(
@@ -44,16 +53,26 @@ impl PackageSource for Brew {
     }
 
     fn update_command(&self, name: &str) -> Option<Command> {
-        let mut command = self.brew();
+        let mut command = self.brew_change();
         command.args(["upgrade", name]);
         Some(command)
     }
 
     fn uninstall_command(&self, name: &str) -> Option<Command> {
-        let mut command = self.brew();
+        let mut command = self.brew_change();
         command.args(["uninstall", name]);
         Some(command)
     }
+
+    fn refusal(&self, output: &Output) -> Option<Refusal> {
+        needs_password(&String::from_utf8_lossy(&output.stderr)).then_some(Refusal::NeedsPassword)
+    }
+}
+
+fn needs_password(stderr: &str) -> bool {
+    SUDO_WITHOUT_TERMINAL
+        .iter()
+        .any(|message| stderr.contains(message))
 }
 
 #[derive(Deserialize)]
@@ -93,6 +112,8 @@ struct Cask {
     installed: Option<String>,
     #[serde(default)]
     outdated: bool,
+    #[serde(default)]
+    artifacts: Vec<serde_json::Value>,
 }
 
 fn parse_info(stdout: &[u8]) -> Result<Vec<Installed>> {
@@ -125,7 +146,22 @@ fn cask(cask: Cask) -> Option<Installed> {
     } else {
         version.clone()
     };
-    Some(Installed::new(cask.token, version, SourceKind::Brew).with_available(Some(available)))
+    let asks_admin = runs_as_root(&cask.artifacts);
+    Some(
+        Installed::new(cask.token, version, SourceKind::Brew)
+            .with_available(Some(available))
+            .with_asks_admin(asks_admin),
+    )
+}
+
+fn runs_as_root(artifacts: &[serde_json::Value]) -> bool {
+    artifacts.iter().any(|artifact| {
+        artifact.get("pkg").is_some()
+            || artifact
+                .get("uninstall")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|steps| steps.iter().any(|step| step.get("pkgutil").is_some()))
+    })
 }
 
 #[cfg(test)]

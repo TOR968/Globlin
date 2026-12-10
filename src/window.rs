@@ -189,7 +189,10 @@ fn row(package: &Package, config: &Config, view: &View) -> Row {
         current: package.current.clone(),
         latest: package.latest().map(ToString::to_string),
         status: package.status.label(),
-        elevation: elevation(package.source, config),
+        elevation: package
+            .asks_admin
+            .then_some(TOUCH_ID)
+            .or_else(|| elevation(package.source, config)),
         in_use: view
             .in_use
             .iter()
@@ -277,6 +280,11 @@ fn source_row(kind: SourceKind, packages: &[Package], config: &Config) -> Source
             .count(),
     }
 }
+
+const TOUCH_ID: Elevation = Elevation {
+    label: "Touch ID",
+    detail: "Homebrew runs this installer package as administrator, so macOS asks for your fingerprint or password. Turn on Touch ID for sudo first (see the README), or the update cannot ask and is skipped.",
+};
 
 fn elevation(kind: SourceKind, config: &Config) -> Option<Elevation> {
     match kind {

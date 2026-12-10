@@ -7,6 +7,7 @@ use crate::queue::{self, Queue};
 
 fn package(name: &str, source: SourceKind, status: Status) -> Package {
     Package {
+        asks_admin: false,
         name: name.to_string(),
         current: "1.2.3".to_string(),
         source,
@@ -534,6 +535,27 @@ fn a_window_with_nothing_blocked_has_no_approvals() {
 }
 
 #[test]
+fn a_package_that_asks_for_an_administrator_is_tagged_touch_id_before_it_updates() {
+    let packages = vec![
+        Package {
+            asks_admin: true,
+            ..outdated("microsoft-openjdk@21", SourceKind::Brew, "21.0.13.1-1")
+        },
+        outdated("wget", SourceKind::Brew, "1.25.0"),
+    ];
+
+    let snapshot = snapshot(&view(&packages, None), &config());
+
+    assert_eq!(
+        snapshot.packages[0]
+            .elevation
+            .map(|elevation| elevation.label),
+        Some("Touch ID")
+    );
+    assert_eq!(snapshot.packages[1].elevation, None);
+}
+
+#[test]
 fn the_monochrome_icon_setting_reaches_the_window_from_the_config() {
     let mut config = config();
     assert!(!snapshot(&view(&[], None), &config).monochrome_icon);
@@ -707,6 +729,7 @@ fn screenshot_packages(running: bool) -> Vec<Package> {
         .map(|&(name, source, older, newer, idle, batch)| {
             let outdated = if running { batch } else { idle };
             Package {
+                asks_admin: false,
                 name: name.to_string(),
                 current: if outdated { older } else { newer }.to_string(),
                 source,
@@ -723,6 +746,7 @@ fn screenshot_packages(running: bool) -> Vec<Package> {
     packages.insert(
         12,
         Package {
+            asks_admin: false,
             name: "npm".to_string(),
             current: "11.6.2".to_string(),
             source: SourceKind::Npm,

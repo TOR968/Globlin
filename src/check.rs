@@ -190,6 +190,7 @@ fn classify(installed: Installed, config: &Config, latest: &Latest) -> Package {
         current: installed.version,
         source: installed.source,
         status,
+        asks_admin: installed.asks_admin,
     }
 }
 

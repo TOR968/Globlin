@@ -6,6 +6,7 @@ fn package(name: &str, current: &str, status: Status) -> Package {
 
 fn sourced(name: &str, current: &str, source: SourceKind, status: Status) -> Package {
     Package {
+        asks_admin: false,
         name: name.to_string(),
         current: current.to_string(),
         source,

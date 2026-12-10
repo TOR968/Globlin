@@ -485,6 +485,7 @@ fn a_skill_marked_external_reads_unknown_and_an_offered_hash_reads_outdated() {
 
 fn winget_package(name: &str, status: Status) -> Package {
     Package {
+        asks_admin: false,
         name: name.to_string(),
         current: "Unknown".to_string(),
         source: SourceKind::Winget,
@@ -512,6 +513,7 @@ fn a_winget_package_with_no_version_to_compare_is_ignored_on_its_own() {
 fn an_unknown_package_from_another_source_is_never_ignored_on_its_own() {
     let mut config = Config::default();
     let mut packages = vec![Package {
+        asks_admin: false,
         source: SourceKind::Npm,
         ..winget_package("left-pad", Status::Unknown)
     }];
