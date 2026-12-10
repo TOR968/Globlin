@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```sh
 cargo build --release          # target/release/globlin.exe
-cargo test                     # 736 tests (705 run, 31 ignored) on Windows, no network, no side effects
+cargo test                     # 737 tests (706 run, 31 ignored) on Windows, no network, no side effects
 cargo fmt --check              # CI gate
 cargo clippy --all-targets -- -D warnings   # CI gate
 ```
@@ -64,7 +64,7 @@ the main thread before the worker spawns and cleared only by the worker's termin
 `start_update`/`start_remove`/`start_self_update`/`start_check` while it is `Some` is never refused: it
 goes onto `App.queue` (`src/queue.rs`), and every terminal handler ends in `run_next`, which drains the
 jobs in order, then a waiting self-update, then one re-check. No button in the window or the tray is
-disabled for being busy — see [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#the-window).
+disabled for being busy, except *Check now* during a check (the click would be dropped) — see [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#the-window).
 
 **`next_wake` drives everything time-based.** Busy: `now + 120 ms` so the spinner advances. Idle: the next
 scheduled check. There is no timer thread and idle costs nothing.

@@ -229,6 +229,7 @@ fn an_idle_window_carries_no_batch_rows() {
 
     assert!(snapshot.batch.is_empty());
     assert!(!snapshot.busy);
+    assert!(!snapshot.checking);
 }
 
 #[test]
@@ -253,6 +254,7 @@ fn a_running_batch_reaches_the_window_with_one_row_per_target_and_its_state() {
     let snapshot = snapshot(&view(&[], Some(&activity)), &config());
 
     assert!(snapshot.busy);
+    assert!(!snapshot.checking);
     assert_eq!(snapshot.batch.len(), 2);
     assert_eq!(snapshot.batch[0].state, "failed");
     assert_eq!(snapshot.batch[1].state, "active");
@@ -381,6 +383,7 @@ fn the_tick_carries_only_what_the_animation_changes() {
     let update = tick_on(&view(&[], Some(&activity)), &config(), "windows");
 
     assert!(update.busy);
+    assert!(update.checking);
     assert!(update.batch.is_empty());
     assert_eq!(update.headline, "Checking for updates");
     assert_eq!(
@@ -1204,4 +1207,15 @@ fn a_screen_with_a_negative_origin_accepts_points_inside_it() {
 #[test]
 fn no_connected_screens_accepts_no_position() {
     assert!(!on_a_screen((0, 0), &[]));
+}
+
+#[test]
+fn check_now_is_switched_off_only_while_a_check_runs() {
+    let checking = Activity::Checking {
+        step: CheckStep::Starting,
+    };
+    let during = snapshot(&view(&[], Some(&checking)), &config());
+
+    assert!(during.checking);
+    assert!(during.busy);
 }
