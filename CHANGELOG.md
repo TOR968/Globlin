@@ -7,6 +7,18 @@ Commits](https://www.conventionalcommits.org/en/v1.0.0/), so the commit message 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.33](https://github.com/TOR968/Globlin/compare/v0.4.32...v0.4.33) - 2026-12-10
+
+### Fixed
+
+- Check now is disabled while a check runs
+
+### Other
+
+- Merge pull request #160 from TOR968/release-plz-2026-12-10T19-47-41Z
+- Merge pull request #157 from TOR968/dependabot/github_actions/actions-aa5cfe39ee
+- bump the actions group with 2 updates
+
 ## [0.4.32](https://github.com/TOR968/Globlin/compare/v0.4.31...v0.4.32) - 2026-12-10
 
 ### Added
