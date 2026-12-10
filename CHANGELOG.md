@@ -7,6 +7,21 @@ Commits](https://www.conventionalcommits.org/en/v1.0.0/), so the commit message 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.32](https://github.com/TOR968/Globlin/compare/v0.4.31...v0.4.32) - 2026-12-10
+
+### Added
+
+- window shows a live board of sources while it checks
+
+### Fixed
+
+- brew catalog no longer goes stale; tag casks that need Touch ID
+
+### Other
+
+- window screenshots and README show the per-source blocks
+- *(deps)* bump wry to 0.58, tao to 0.38 and tray-icon to 0.27 ([#156](https://github.com/TOR968/Globlin/pull/156))
+
 ## [0.4.31](https://github.com/TOR968/Globlin/compare/v0.4.30...v0.4.31) - 2026-11-26
 
 ### Fixed
