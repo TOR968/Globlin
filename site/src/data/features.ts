@@ -10,7 +10,7 @@ export const features: Feature[] = [
   },
   {
     title: 'Updates first, the rest folded away',
-    body: 'Outdated packages lead, grouped by package manager, each group with its own Update button. Everything current folds into a tile per package manager. Chips filter by status and search narrows every list by name.',
+    body: 'Each package manager is one block with its own Update button: its updates first, the rest folded inside it. Blocks with updates lead, then the ones that need attention, then everything up to date. While a check runs, the block being read spins, and search narrows every block by name.',
   },
   {
     title: 'Update one, a group, or all',

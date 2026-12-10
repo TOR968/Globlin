@@ -352,9 +352,16 @@ impl Batch {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckStep {
+    Starting,
+    Listing(SourceKind),
+    Asking,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Activity {
-    Checking { source: Option<SourceKind> },
+    Checking { step: CheckStep },
     Updating { batch: Batch },
     Removing { target: RemoveTarget },
     SelfUpdate,

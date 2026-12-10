@@ -12,8 +12,8 @@ use crate::config::Config;
 use crate::icon::{self, IconState, BUSY_FRAMES};
 use crate::install;
 use crate::model::{
-    self, Activity, Batch, Blocked, InUse, Package, PackageRef, RemoveTarget, SourceKind, Status,
-    UpdateTarget,
+    self, Activity, Batch, Blocked, CheckStep, InUse, Package, PackageRef, RemoveTarget,
+    SourceKind, Status, UpdateTarget,
 };
 use crate::queue::{Job, Next, Queue};
 use crate::remove;
@@ -126,9 +126,9 @@ impl App {
             Message::Ipc(body) => return self.on_action(Action::from_key(&body), target),
             Message::Tray(event) => self.on_tray(&event, target),
             Message::ShowWindow => self.open_window(target),
-            Message::Checking(source) => {
-                if let Some(Activity::Checking { source: current }) = self.activity.as_mut() {
-                    *current = source;
+            Message::Checking(step) => {
+                if let Some(Activity::Checking { step: current }) = self.activity.as_mut() {
+                    *current = step;
                 }
             }
             Message::Checked(report) => self.on_checked(report),
@@ -352,13 +352,15 @@ impl App {
             None => {}
         }
         self.next_check = Instant::now() + self.config.interval();
-        self.begin(Activity::Checking { source: None });
+        self.begin(Activity::Checking {
+            step: CheckStep::Starting,
+        });
 
         let config = self.config.clone();
         let proxy = self.proxy.clone();
         std::thread::spawn(move || {
-            let announce = |source| {
-                proxy.send_event(Message::Checking(source)).ok();
+            let announce = |step| {
+                proxy.send_event(Message::Checking(step)).ok();
             };
             let report = check::run(&config, announce);
             proxy.send_event(Message::Checked(report)).ok();
@@ -531,7 +533,7 @@ impl App {
         let view = view!(self);
         self.tray.animate(&view, level).ok();
         if let Some(window) = self.window.as_ref().filter(|window| window.visible()) {
-            window.tick(&window::tick(&view));
+            window.tick(&window::tick(&view, &self.config));
         }
     }
 

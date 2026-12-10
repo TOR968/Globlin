@@ -22,7 +22,7 @@
 Global CLIs rot silently — nothing tells you `@salesforce/cli` is six versions behind until a command
 breaks in a way that turns out to be "oh, I'm ancient." Globlin sits in the tray, checks on a schedule,
 and shows you exactly what's behind, across every package manager you have installed. Open the window to
-see the lot in one list, filter it by status or by source, tick the ones you want and update them in a
+see the lot in one list, one block per package manager with updates first, tick the ones you want and update them in a
 batch. It never touches anything on its own unless you turn that on.
 
 On Windows it is one ~3.3 MB `.exe` with no runtime dependencies — run it portable, or let the
@@ -169,23 +169,28 @@ brings it forward when Globlin is already running; started by *Run at startup* i
 tray. After that, click the tray icon or one of its notifications, or pick **Open Globlin** from the
 right-click menu:
 
-![The Globlin window: a hero card reading "3 updates available" with Update all (3), the outdated packages grouped under npm and bun, and a row of tiles for the sources that are already current](docs/img/window-updates.png)
+![The Globlin window: a hero card reading "3 updates available" with Update all (3), an Updates heading holding one block each for npm and bun with their outdated rows and folded up-to-date counts, and an Up to date heading folded below](docs/img/window-updates.png)
 
 The window puts updates first:
 
 - **The hero card** says what needs doing — *3 updates available*, and which sources they come from —
-  with **Update all (N)** beside it. Under it the outdated packages are grouped by source; each group
-  collapses, has its own **Update N** button, and shows five rows until you ask for the rest with
-  **Show N more**. Tick rows and **Update selected** runs just those, as one queue.
-- **Everything else** sits below as one tile per source with its count — *11 current*, *2 current ·
-  1 ignored*. Click a tile to open that source's full list. The heading only says *Everything else is
-  current* when it is: a package the registry hasn't answered for shows `?` and is counted as *not
-  checked*, never as fine. A package installed from a git URL, a local folder, `npm link` or a private
-  registry also shows `?`: Globlin never compares it with the public registry, so a public package with
-  the same name can never be offered as its update.
-- **Search** narrows every list as you type, and the chips above the card — *All*, *Updates*, *Up to
-  date*, *Not checked*, *Ignored* — filter by status. While either is active, every source with a match
-  opens on its own.
+  with **Update all (N)** beside it. Tick rows and **Update selected** runs just those, as one queue.
+- **One block per package manager.** Each source is a single block: its name and counts, its own
+  **Update N** button, its updates first (five rows until **Show N more**), then *N packages up to
+  date* and *N ignored* folded inside the same block, opening in place.
+- **Status is the structure.** The blocks sit under four headings, in this order: **Updates** (sources
+  with at least one update), **Needs attention** (sources with packages Globlin could not check),
+  **Up to date** and **Ignored**, the last two folded until you open them. A package the registry
+  hasn't answered for shows `?` and is counted as *not checked*, never as fine. A package installed
+  from a git URL, a local folder, `npm link` or a private registry also shows `?`: Globlin never
+  compares it with the public registry, so a public package with the same name can never be offered as
+  its update.
+- **While a check runs** every source you have switched on is on screen as a block, and the one being
+  read right now is outlined and spinning; a re-check keeps the last result on screen and names what
+  it is doing on a line under the title.
+- **Search** narrows every heading and block as you type and opens the ones with a match; when nothing
+  matches anywhere it says so once. While you search, **Update all** and each block's button say what
+  they will update — *Update 1 match* — and never touch a package the search hides.
 - Per row: **Update** runs `npm install -g <name>@latest` (or the pnpm/yarn/bun equivalent) with no
   console window, then re-checks. **Ignore** removes it from checks and from `Update all` without
   touching the network — **Unignore** and it's re-checked immediately. A winget package that winget
@@ -242,7 +247,7 @@ The window puts updates first:
 - A desktop notification only fires when the set of outdated packages *changes*, so it won't nag about
   the same three packages every six hours.
 
-![Globlin's Settings view: Run at startup, Monochrome tray icon, Approve npm install scripts automatically, One administrator prompt for all choco updates, Update Globlin automatically and an available Globlin update under General, then one switch per source with its package count](docs/img/window-settings.png)
+![Globlin's Settings view: Run at startup and Monochrome tray icon under General, then Update everything when Globlin starts, Silent updates, Approve npm install scripts automatically and one administrator prompt each for choco and winget under Updates](docs/img/window-settings.png)
 
 **Settings**, behind the button at the top right, holds the rest in five sections (*General*, *Updates*, *Sources*, *Diagnostics*, *About*): *Run at startup*, *Monochrome tray icon*, *Approve npm install
 scripts automatically*, *Update Globlin automatically* (greyed out with the manager's name when winget

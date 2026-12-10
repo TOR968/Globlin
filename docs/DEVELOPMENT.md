@@ -427,23 +427,67 @@ its shell icon cache, which an in-place upgrade does not refresh — after 0.4.0
 goblin while the taskbar kept the old `G`.
 
 Animation is the one place that does not re-render: at 8 fps a full rebuild of a 200-row list is
-noticeable, so `App::advance_animation` sends `window.globlin.tick(...)` with just the headline and the
-batch rows, mirroring the `Tray::render` / `Tray::animate` split exactly. The page goes one step further:
-a tick only rebuilds the hero card's queue when a batch row's state changed since the last draw, and
-otherwise rewrites the title, the progress bar and the busy flags. The spinner on the running row is CSS,
+noticeable, so `App::advance_animation` sends `window.globlin.tick(...)` with just the headline, the
+check progress and the batch rows, mirroring the `Tray::render` / `Tray::animate` split exactly. The
+page goes one step further: a tick rebuilds the hero card's queue and the source blocks only when a
+batch row's or a source's check state changed since the last draw, and otherwise rewrites the activity
+line, the progress bar and the busy flags. The spinner on the running row is CSS,
 so it turns without any tick at all. Batch rows reach the page as `name`, `source`, `from`, `to` and
 `state` rather than the tray's preformatted line, because the page groups the queue by source.
 
 `src/window/ui.html` is one file with no build step, no bundler and no CDN — it is `include_str!`d into
 the binary. Everything it needs arrives in the snapshot, already in display order: `window.rs` puts enabled sources
 that found packages first (most outdated, then most packages), empty ones next and switched-off ones
-last, and orders the package list by that same source order with outdated packages first inside each
-source. The page owns filtering, search, which groups and tiles are open, the switch between the
-package view and Settings, and the two-click uninstall confirmation, and nothing else. Its layout puts
-updates first: a hero card with the headline and **Update all**, the outdated packages grouped by source
-(five rows per group until *Show N more*), then one tile per source for everything that is not outdated.
-Settings shows only what the snapshot carries; there is no interval picker because `Snapshot` has no
-interval.
+last, and orders the package list by that same source order with, inside each source, updates first,
+then packages it could not check, then current ones, then ignored ones. The page owns search, which
+headings, blocks and folds are open, the switch between the package view and Settings, and the
+two-click uninstall confirmation, and nothing else. Settings shows only what the snapshot carries;
+there is no interval picker because `Snapshot` has no interval.
+
+**Status is the structure; a source is one block.** There are no status filters. The page draws one
+block per source — its header (name, counts, its own *Update N*), its update rows (five until *Show N
+more*), its not-checked rows, then *N packages up to date* and *N ignored* as folds inside the block —
+and puts each block under one of four headings, in this order: **Updates**, **Needs attention**, **Up to
+date**, **Ignored**. `SourceRow.section` says which, and `window::section` decides it from the source's
+most urgent package: any update → `updates`, else any `Unknown` → `attention`, else any current →
+`current`, else `ignored`; an enabled source with no packages is `empty` and a switched-off one `off`.
+A source sits under exactly one heading, so it is never split across two places; the price is that a
+source with updates carries its not-checked, current and ignored rows inside its block under
+*Updates*, and the *Ignored* heading only holds sources whose every package is ignored. *Needs
+attention* is the not-checked rows only: an in-use or admin-tagged package still has an update and its
+own action (*Close & update*, the elevation tag), and a failed batch row is not in the snapshot once
+the batch ends, so both stay in *Updates*. *Up to date* and *Ignored* start folded, except that the
+first heading on the page always starts open — a machine with nothing to do would otherwise show one
+folded line. A folded heading lists its sources as small pills with their counts. Every row, in a
+block and in the hero's queue, uses one grid (`.row`: sign or checkbox | name | version | actions), so
+versions line up down the whole page.
+
+Search filters every heading, block and fold by name, opens the ones with a match (with its own
+open/closed memory, `state.found`, cleared whenever the query changes, so it never disturbs what was
+open before the search) and hides the rest; when nothing matches anywhere the page shows one
+*Nothing matches* line. The bulk buttons follow the search: **Update all (N)** posts `update-all` only
+when there is no query, and becomes *Update N matches*, posting `update-many:` with exactly the matching
+rows, while there is one; a block's *Update N* and **Update selected** count only rows the search shows.
+Enabled sources with no packages become the *No global packages from … Change sources* line when idle.
+
+**A check is a board, not a headline.** `Activity::Checking { step }` carries a `model::CheckStep`:
+`Starting` (before the first source is read — the self-update lookup runs first), `Listing(kind)` and
+`Asking` (every source listed, the registries being asked). `window::check_rows` turns it into one
+`CheckRow { label, state }` per enabled source in the order `source::enabled` lists them (`KINDS`
+order, filtered by platform and config), with `state` one of `waiting`, `listing`, `listed` or
+`asking`: before the source being listed is `listed`, after it `waiting`; during `Asking` a source
+whose catalog is remote (`npm`, `crates`, `pypi`, `nuget`, `psgallery`) is `asking` and one that
+resolves its own versions is `listed`. An enabled source that is not installed is never announced, so
+it reads `listed` once listing has passed it. `Snapshot.check` and `Tick.check` carry the same rows
+(empty when no check runs). The page outlines and spins the block (and, under a folded heading, the
+pill) whose state is `listing` or `asking`; under `prefers-reduced-motion` the spinner stands still.
+During the first check, when there are no packages yet, every enabled source is a header-only block
+under *Sources*; during a re-check the blocks keep their last counts and rows, and enabled sources
+with no packages show as header-only blocks under *Other sources*. `Snapshot.title` is the last
+result (`tray::verdict`, capitalised — *3 updates available*), or *Looking for packages* while a check
+runs with nothing found yet; the activity (`headline`, *Checking winget…*) and *N of M sources listed*
+go on a smaller line under it, never into the title. A running batch still takes the title over
+(*Updating 7 of 12*) because there the title is the progress.
 
 Switching a source on or off, and un-ignoring a package, does not start a check. It applies locally at
 once (a switched-off source's rows are dropped) and moves `next_check` to `now + SETTLE_DELAY` (2 s), so
@@ -459,10 +503,12 @@ same `old → new` rows under *Checking for updates*, which read as if nothing h
 still runs and corrects any package whose manager installed something other than the target.
 
 **A check names the source it is reading.** `check::run` takes an `announce` callback; `collect` calls it
-with each source's kind before `installed()`, and with `None` once listing is done and the registry
-lookups start. The worker forwards it as `Message::Checking`, which only rewrites
-`Activity::Checking { source }` — no render, because the next animation frame re-texts the header and
-the window's `tick` carries the headline. `tray::headline` reads *Checking winget…*, *Updating skills via
+with `CheckStep::Listing(kind)` before each source's `installed()`, and with `CheckStep::Asking` once
+listing is done and the registry lookups start. `start_check` begins at `CheckStep::Starting`, so the
+self-update lookup that runs before listing is not mistaken for the registry phase. The worker forwards
+it as `Message::Checking`, which only rewrites `Activity::Checking { step }` — no render, because the
+next animation frame re-texts the header and the window's `tick` carries the headline and the check
+rows. `tray::headline` reads *Checking winget…*, *Updating skills via
 npx…* for skills (its listing is the CLI's update), and *Checking for updates…* otherwise. Sources are
 listed one after another, so the name is always the one actually running.
 
@@ -506,6 +552,13 @@ the fixed `PATREON_URL` in `app.rs` to `platform::open_in_shell` (`explorer`, `o
 which pass a URL to the default browser). *GitHub* and *View on GitHub* do the same with `open-repo`
 and `REPO_URL`, which is `Cargo.toml`'s `repository`. The page never names the URL, so no message it posts can make
 Globlin open an address of its choosing.
+
+#### Window decisions
+
+| Date | Decision | Rejected | Why |
+| --- | --- | --- | --- |
+| 2026-12-10 | Per-source blocks, status as structure, live check board | Minimal fixes (chips as a true filter, a status strip, in-place accordions) | Keeps the filter mode the user has to remember is on, leaves each source split between the updates card and a tile, and a status strip never shows *which* source is being read. |
+| 2026-12-10 | (same) | Two panes (a source rail beside the list) | The heaviest rebuild: at 960 px the rail costs ~200 px, seeing up-to-date packages takes an extra click, and Update all has to live above both panes. |
 
 ### The icon
 
@@ -657,6 +710,22 @@ foreach ($name in "updates", "batch", "settings") {
         "--screenshot=$PWD\docs\img\window-$name.png", "file:///$page"
     Copy-Item "docs\img\window-$name.png" "site\src\assets\window\$name.png"
 }
+```
+
+On macOS headless Chrome takes the same flags and waits for itself, so a plain loop does it; the text
+then renders in San Francisco instead of Segoe UI, which is how the 2026-12-10 set was made:
+
+```
+export GLOBLIN_SCREENSHOT_DIR="$TMPDIR/globlin-screenshots"
+cargo test -- --ignored --exact window::tests::dump_window_screenshots
+chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+for name in updates batch settings; do
+    "$chrome" --headless=new --disable-gpu --hide-scrollbars --force-dark-mode \
+        --user-data-dir="$GLOBLIN_SCREENSHOT_DIR/profile-$name" --force-device-scale-factor=2 \
+        --window-size=960,640 --screenshot="$PWD/docs/img/window-$name.png" \
+        "file://$GLOBLIN_SCREENSHOT_DIR/$name.html"
+    cp "docs/img/window-$name.png" "site/src/assets/window/$name.png"
+done
 ```
 
 Regenerate them after any visible change to `src/window/ui.html` or to the fixtures in

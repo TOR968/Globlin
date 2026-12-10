@@ -8,7 +8,8 @@ use tray_icon::menu::{
 
 use crate::install::Manager;
 use crate::model::{
-    self, Activity, Batch, Blocked, InUse, Package, PackageRef, RowState, SourceKind, UpdateTarget,
+    self, Activity, Batch, Blocked, CheckStep, InUse, Package, PackageRef, RowState, SourceKind,
+    UpdateTarget,
 };
 use crate::progress;
 use crate::queue::Queue;
@@ -405,7 +406,7 @@ fn self_update_text(release: &Release) -> String {
 
 pub fn headline(view: &View) -> String {
     match view.activity {
-        Some(Activity::Checking { source }) => format!("{}{}", checking(*source), dots(view.frame)),
+        Some(Activity::Checking { step }) => format!("{}{}", checking(*step), dots(view.frame)),
         Some(Activity::Updating { batch }) => match batch.current() {
             Some(target) => {
                 let progress = if batch.total() > 1 {
@@ -437,26 +438,30 @@ pub fn headline(view: &View) -> String {
 }
 
 fn summary(packages: &[Package]) -> String {
+    format!("Globlin — {}", verdict(packages))
+}
+
+pub fn verdict(packages: &[Package]) -> String {
     if packages.is_empty() {
-        return "Globlin — nothing found".to_string();
+        return "nothing found".to_string();
     }
     let total = packages.len();
     let noun = if total == 1 { "package" } else { "packages" };
     match model::outdated(packages).len() {
         0 => match model::unchecked(packages).len() {
-            0 => format!("Globlin — {total} {noun}, up to date"),
-            unchecked => format!("Globlin — {total} {noun}, {unchecked} not checked"),
+            0 => format!("{total} {noun}, up to date"),
+            unchecked => format!("{total} {noun}, {unchecked} not checked"),
         },
-        1 => "Globlin — 1 update available".to_string(),
-        count => format!("Globlin — {count} updates available"),
+        1 => "1 update available".to_string(),
+        count => format!("{count} updates available"),
     }
 }
 
-fn checking(source: Option<SourceKind>) -> String {
-    match source {
-        Some(SourceKind::Skills) => "Updating skills via npx".to_string(),
-        Some(kind) => format!("Checking {}", kind.label()),
-        None => "Checking for updates".to_string(),
+fn checking(step: CheckStep) -> String {
+    match step {
+        CheckStep::Listing(SourceKind::Skills) => "Updating skills via npx".to_string(),
+        CheckStep::Listing(kind) => format!("Checking {}", kind.label()),
+        CheckStep::Starting | CheckStep::Asking => "Checking for updates".to_string(),
     }
 }
 
