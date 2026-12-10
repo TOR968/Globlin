@@ -30,7 +30,7 @@ use tray_icon::TrayIconEvent;
 
 use app::{App, Control};
 use check::Report;
-use model::{RemoveTarget, SourceKind};
+use model::{CheckStep, RemoveTarget};
 use update::{Outcome, Step};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -41,7 +41,7 @@ pub enum Message {
     Tray(TrayIconEvent),
     ShowWindow,
     Ipc(String),
-    Checking(Option<SourceKind>),
+    Checking(CheckStep),
     Checked(Report),
     Step(Step),
     Updated(Outcome),

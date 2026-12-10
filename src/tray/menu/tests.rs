@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::{Status, UpdateTarget};
+use crate::model::{CheckStep, Status, UpdateTarget};
 use crate::queue;
 use semver::Version;
 
@@ -347,7 +347,9 @@ fn a_batch_update_headline_shows_a_one_based_counter() {
 
 #[test]
 fn the_dots_grow_then_reset_so_the_header_animates() {
-    let activity = Activity::Checking { source: None };
+    let activity = Activity::Checking {
+        step: CheckStep::Starting,
+    };
     let rendered: Vec<String> = (0..8)
         .map(|frame| headline(&view(&[], Some(&activity), frame)))
         .collect();
@@ -541,9 +543,14 @@ fn a_package_batch_and_a_self_update_never_share_a_headline() {
     let self_update_headline = headline(&view(&[], Some(&self_update), 0));
 
     assert_ne!(batch_headline, self_update_headline);
-    assert!(
-        !headline(&view(&[], Some(&Activity::Checking { source: None }), 0)).contains("Globlin")
-    );
+    assert!(!headline(&view(
+        &[],
+        Some(&Activity::Checking {
+            step: CheckStep::Starting,
+        }),
+        0
+    ))
+    .contains("Globlin"));
 }
 
 #[test]
@@ -698,7 +705,13 @@ fn removing_and_checking_never_share_a_headline() {
 
     assert_ne!(
         headline(&view(&[], Some(&activity), 0)),
-        headline(&view(&[], Some(&Activity::Checking { source: None }), 0))
+        headline(&view(
+            &[],
+            Some(&Activity::Checking {
+                step: CheckStep::Starting,
+            }),
+            0
+        ))
     );
 }
 
@@ -837,15 +850,19 @@ fn the_winget_one_prompt_id_parses_back_to_its_action() {
 
 #[test]
 fn the_check_headline_names_the_package_manager_it_is_reading() {
-    let headline_for = |source| {
-        let activity = Activity::Checking { source };
+    let headline_for = |step| {
+        let activity = Activity::Checking { step };
         headline(&view(&[], Some(&activity), 0))
     };
 
-    assert_eq!(headline_for(None), "Checking for updates");
-    assert_eq!(headline_for(Some(SourceKind::Winget)), "Checking winget");
+    assert_eq!(headline_for(CheckStep::Starting), "Checking for updates");
+    assert_eq!(headline_for(CheckStep::Asking), "Checking for updates");
     assert_eq!(
-        headline_for(Some(SourceKind::Skills)),
+        headline_for(CheckStep::Listing(SourceKind::Winget)),
+        "Checking winget"
+    );
+    assert_eq!(
+        headline_for(CheckStep::Listing(SourceKind::Skills)),
         "Updating skills via npx"
     );
 }

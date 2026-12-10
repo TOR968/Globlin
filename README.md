@@ -174,18 +174,23 @@ right-click menu:
 The window puts updates first:
 
 - **The hero card** says what needs doing — *3 updates available*, and which sources they come from —
-  with **Update all (N)** beside it. Under it the outdated packages are grouped by source; each group
-  collapses, has its own **Update N** button, and shows five rows until you ask for the rest with
-  **Show N more**. Tick rows and **Update selected** runs just those, as one queue.
-- **Everything else** sits below as one tile per source with its count — *11 current*, *2 current ·
-  1 ignored*. Click a tile to open that source's full list. The heading only says *Everything else is
-  current* when it is: a package the registry hasn't answered for shows `?` and is counted as *not
-  checked*, never as fine. A package installed from a git URL, a local folder, `npm link` or a private
-  registry also shows `?`: Globlin never compares it with the public registry, so a public package with
-  the same name can never be offered as its update.
-- **Search** narrows every list as you type, and the chips above the card — *All*, *Updates*, *Up to
-  date*, *Not checked*, *Ignored* — filter by status. While either is active, every source with a match
-  opens on its own.
+  with **Update all (N)** beside it. Tick rows and **Update selected** runs just those, as one queue.
+- **One block per package manager.** Each source is a single block: its name and counts, its own
+  **Update N** button, its updates first (five rows until **Show N more**), then *N packages up to
+  date* and *N ignored* folded inside the same block, opening in place.
+- **Status is the structure.** The blocks sit under four headings, in this order: **Updates** (sources
+  with at least one update), **Needs attention** (sources with packages Globlin could not check),
+  **Up to date** and **Ignored**, the last two folded until you open them. A package the registry
+  hasn't answered for shows `?` and is counted as *not checked*, never as fine. A package installed
+  from a git URL, a local folder, `npm link` or a private registry also shows `?`: Globlin never
+  compares it with the public registry, so a public package with the same name can never be offered as
+  its update.
+- **While a check runs** every source you have switched on is on screen as a block, and the one being
+  read right now is outlined and spinning; a re-check keeps the last result on screen and names what
+  it is doing on a line under the title.
+- **Search** narrows every heading and block as you type and opens the ones with a match; when nothing
+  matches anywhere it says so once. While you search, **Update all** and each block's button say what
+  they will update — *Update 1 match* — and never touch a package the search hides.
 - Per row: **Update** runs `npm install -g <name>@latest` (or the pnpm/yarn/bun equivalent) with no
   console window, then re-checks. **Ignore** removes it from checks and from `Update all` without
   touching the network — **Unignore** and it's re-checked immediately. A winget package that winget

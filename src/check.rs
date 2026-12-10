@@ -5,7 +5,7 @@ use semver::Version;
 use crate::config::Config;
 use crate::diagnostics;
 use crate::install;
-use crate::model::{Catalog, Installed, Package, SourceKind, Status};
+use crate::model::{Catalog, CheckStep, Installed, Package, SourceKind, Status};
 use crate::registry;
 use crate::selfupdate::{self, Release};
 use crate::source::{self, PackageSource};
@@ -34,7 +34,7 @@ struct Latest {
     crates: HashMap<String, Version>,
 }
 
-pub fn run(config: &Config, announce: impl Fn(Option<SourceKind>)) -> Report {
+pub fn run(config: &Config, announce: impl Fn(CheckStep)) -> Report {
     let release = if install::managed_by().is_some() {
         None
     } else {
@@ -54,14 +54,14 @@ pub fn run(config: &Config, announce: impl Fn(Option<SourceKind>)) -> Report {
 
 fn collect_packages(
     config: &Config,
-    announce: &impl Fn(Option<SourceKind>),
+    announce: &impl Fn(CheckStep),
 ) -> Result<(Vec<Package>, Vec<String>, Vec<String>)> {
     let sources = source::enabled(config)?;
     let Listing {
         installed,
         mut skipped,
     } = collect(&sources, announce)?;
-    announce(None);
+    announce(CheckStep::Asking);
     let refreshed = refreshed(&installed);
     let names = |catalog| lookup_names(&installed, config, catalog);
     let latest = Latest {
@@ -117,13 +117,10 @@ fn look_up_release(outcome: Result<Option<Release>>) -> Option<Release> {
     }
 }
 
-fn collect(
-    sources: &[Box<dyn PackageSource>],
-    announce: &impl Fn(Option<SourceKind>),
-) -> Result<Listing> {
+fn collect(sources: &[Box<dyn PackageSource>], announce: &impl Fn(CheckStep)) -> Result<Listing> {
     let mut listing = Listing::default();
     for source in sources {
-        announce(Some(source.kind()));
+        announce(CheckStep::Listing(source.kind()));
         match source.installed() {
             Ok(found) => listing.installed.extend(found),
             Err(error) => listing

@@ -561,6 +561,9 @@ fn each_source_is_announced_before_it_is_listed() {
 
     assert_eq!(
         announced.into_inner(),
-        [Some(SourceKind::Npm), Some(SourceKind::Skills)]
+        [
+            CheckStep::Listing(SourceKind::Npm),
+            CheckStep::Listing(SourceKind::Skills)
+        ]
     );
 }

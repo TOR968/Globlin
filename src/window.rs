@@ -4,7 +4,8 @@ use serde::Serialize;
 
 use crate::config::Config;
 use crate::model::{
-    Activity, Batch, Blocked, InUse, Package, RowState, SourceKind, Status, UpdateTarget, KINDS,
+    Activity, Batch, Blocked, Catalog, CheckStep, InUse, Package, RowState, SourceKind, Status,
+    UpdateTarget, KINDS,
 };
 use crate::queue::Pending;
 use crate::tray::{self, SelfUpdate, View};
@@ -38,7 +39,9 @@ pub struct Wording {
 pub struct Snapshot {
     pub wording: Wording,
     pub headline: String,
+    pub title: String,
     pub busy: bool,
+    pub check: Vec<CheckRow>,
     pub version: &'static str,
     pub autostart: bool,
     pub auto_update: bool,
@@ -92,6 +95,13 @@ pub struct SourceRow {
     pub elevation: Option<Elevation>,
     pub total: usize,
     pub outdated: usize,
+    pub section: &'static str,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct CheckRow {
+    pub label: &'static str,
+    pub state: &'static str,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -142,7 +152,9 @@ fn snapshot_on(view: &View, config: &Config, os: &str) -> Snapshot {
     Snapshot {
         wording: wording(os),
         headline: tray::headline(view),
+        title: title(view),
         busy: view.activity.is_some(),
+        check: check_rows(view.activity, config, os),
         version: env!("CARGO_PKG_VERSION"),
         autostart: view.autostart,
         auto_update,
@@ -172,13 +184,22 @@ fn package_rows(view: &View, sources: &[SourceRow], config: &Config) -> Vec<Row>
             sources
                 .iter()
                 .position(|source| source.label == package.source.label()),
-            !matches!(package.status, Status::Outdated { .. }),
+            status_rank(&package.status),
         )
     });
     ordered
         .into_iter()
         .map(|package| row(package, config, view))
         .collect()
+}
+
+fn status_rank(status: &Status) -> u8 {
+    match status {
+        Status::Outdated { .. } => 0,
+        Status::Unknown => 1,
+        Status::Current => 2,
+        Status::Ignored => 3,
+    }
 }
 
 fn row(package: &Package, config: &Config, view: &View) -> Row {
@@ -268,16 +289,74 @@ fn source_row(kind: SourceKind, packages: &[Package], config: &Config) -> Source
         .iter()
         .filter(|package| package.source == kind)
         .collect();
+    let enabled = config.source_enabled(kind);
     SourceRow {
         label: kind.label(),
         id: tray::source_id(kind),
-        enabled: config.source_enabled(kind),
+        enabled,
         elevation: elevation(kind, config),
         total: mine.len(),
         outdated: mine
             .iter()
             .filter(|package| matches!(package.status, Status::Outdated { .. }))
             .count(),
+        section: section(enabled, &mine),
+    }
+}
+
+fn section(enabled: bool, mine: &[&Package]) -> &'static str {
+    let any = |wanted: fn(&Status) -> bool| mine.iter().any(|package| wanted(&package.status));
+    if !enabled {
+        "off"
+    } else if mine.is_empty() {
+        "empty"
+    } else if any(|status| matches!(status, Status::Outdated { .. })) {
+        "updates"
+    } else if any(|status| *status == Status::Unknown) {
+        "attention"
+    } else if any(|status| *status == Status::Current) {
+        "current"
+    } else {
+        "ignored"
+    }
+}
+
+fn title(view: &View) -> String {
+    let checking = matches!(view.activity, Some(Activity::Checking { .. }));
+    if view.packages.is_empty() && checking {
+        return "Looking for packages".to_string();
+    }
+    let verdict = tray::verdict(view.packages);
+    let mut letters = verdict.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
+}
+
+fn check_rows(activity: Option<&Activity>, config: &Config, os: &str) -> Vec<CheckRow> {
+    let Some(Activity::Checking { step }) = activity else {
+        return Vec::new();
+    };
+    KINDS
+        .into_iter()
+        .filter(|kind| kind.available_on(os) && config.source_enabled(*kind))
+        .map(|kind| CheckRow {
+            label: kind.label(),
+            state: check_state(kind, *step),
+        })
+        .collect()
+}
+
+fn check_state(kind: SourceKind, step: CheckStep) -> &'static str {
+    let order = |kind| KINDS.iter().position(|each| *each == kind);
+    match step {
+        CheckStep::Listing(current) if current == kind => "listing",
+        CheckStep::Listing(current) if order(kind) < order(current) => "listed",
+        CheckStep::Starting | CheckStep::Listing(_) => "waiting",
+        CheckStep::Asking => match kind.catalog() {
+            Catalog::SelfReported | Catalog::SelfResolved => "listed",
+            _ => "asking",
+        },
     }
 }
 
@@ -368,13 +447,19 @@ fn state_label(batch: &Batch, position: usize) -> &'static str {
 pub struct Tick {
     pub headline: String,
     pub busy: bool,
+    pub check: Vec<CheckRow>,
     pub batch: Vec<BatchRow>,
 }
 
-pub fn tick(view: &View) -> Tick {
+pub fn tick(view: &View, config: &Config) -> Tick {
+    tick_on(view, config, std::env::consts::OS)
+}
+
+fn tick_on(view: &View, config: &Config, os: &str) -> Tick {
     Tick {
         headline: tray::headline(view),
         busy: view.activity.is_some(),
+        check: check_rows(view.activity, config, os),
         batch: batch_rows(view),
     }
 }

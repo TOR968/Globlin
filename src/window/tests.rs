@@ -95,7 +95,7 @@ fn each_status_reaches_the_window_under_its_own_name() {
     let snapshot = snapshot(&view(&packages, None), &config());
     let statuses: Vec<&str> = snapshot.packages.iter().map(|row| row.status).collect();
 
-    assert_eq!(statuses, vec!["outdated", "current", "unknown", "ignored"]);
+    assert_eq!(statuses, vec!["outdated", "unknown", "current", "ignored"]);
 }
 
 #[test]
@@ -145,11 +145,12 @@ fn the_sidebar_lists_busy_sources_first_and_switched_off_ones_last() {
 }
 
 #[test]
-fn packages_follow_the_sidebar_order_with_outdated_ones_first_in_each_source() {
+fn packages_follow_the_sidebar_order_with_updates_then_unchecked_then_current_then_ignored() {
     let packages = vec![
         package("eslint", SourceKind::Npm, Status::Current),
         outdated("prettier", SourceKind::Npm, "2.0.0"),
         package("typescript", SourceKind::Npm, Status::Unknown),
+        package("npm", SourceKind::Npm, Status::Ignored),
         outdated("Git.Git", SourceKind::Winget, "2.47.1"),
         outdated("Node.js", SourceKind::Winget, "22.0.0"),
     ];
@@ -166,8 +167,9 @@ fn packages_follow_the_sidebar_order_with_outdated_ones_first_in_each_source() {
             "winget:Git.Git",
             "winget:Node.js",
             "npm:prettier",
+            "npm:typescript",
             "npm:eslint",
-            "npm:typescript"
+            "npm:npm"
         ]
     );
 }
@@ -334,7 +336,9 @@ fn a_package_waiting_in_the_queue_reaches_the_page_marked_pending() {
         package("beta", SourceKind::Npm, Status::Current),
         package("gamma", SourceKind::Npm, Status::Current),
     ];
-    let activity = Activity::Checking { source: None };
+    let activity = Activity::Checking {
+        step: CheckStep::Starting,
+    };
     let mut waiting = Queue::new();
     waiting.push_update(
         vec![npm_target("alpha")],
@@ -371,12 +375,180 @@ fn a_package_waiting_in_the_queue_reaches_the_page_marked_pending() {
 
 #[test]
 fn the_tick_carries_only_what_the_animation_changes() {
-    let activity = Activity::Checking { source: None };
-    let update = tick(&view(&[], Some(&activity)));
+    let activity = Activity::Checking {
+        step: CheckStep::Starting,
+    };
+    let update = tick_on(&view(&[], Some(&activity)), &config(), "windows");
 
     assert!(update.busy);
     assert!(update.batch.is_empty());
     assert_eq!(update.headline, "Checking for updates");
+    assert_eq!(
+        update.check,
+        checking(&[("npm", "waiting"), ("winget", "waiting")])
+    );
+}
+
+fn checking(rows: &[(&'static str, &'static str)]) -> Vec<CheckRow> {
+    rows.iter()
+        .map(|&(label, state)| CheckRow { label, state })
+        .collect()
+}
+
+fn board(step: CheckStep, config: &Config) -> Vec<CheckRow> {
+    let activity = Activity::Checking { step };
+    snapshot(&view(&[], Some(&activity)), config).check
+}
+
+fn many_sources() -> Config {
+    let mut config = config();
+    config.sources.bun = true;
+    config.sources.scoop = true;
+    config.sources.cargo = true;
+    config
+}
+
+#[test]
+fn an_idle_window_carries_no_check_progress() {
+    let packages = vec![outdated("prettier", SourceKind::Npm, "2.0.0")];
+
+    assert!(snapshot(&view(&packages, None), &config()).check.is_empty());
+}
+
+#[test]
+fn a_check_that_has_not_listed_anything_yet_shows_every_enabled_source_waiting() {
+    assert_eq!(
+        board(CheckStep::Starting, &many_sources()),
+        checking(&[
+            ("npm", "waiting"),
+            ("bun", "waiting"),
+            ("scoop", "waiting"),
+            ("cargo", "waiting"),
+            ("winget", "waiting"),
+        ])
+    );
+}
+
+#[test]
+fn sources_before_the_one_being_listed_are_listed_and_the_ones_after_it_wait() {
+    assert_eq!(
+        board(CheckStep::Listing(SourceKind::Scoop), &many_sources()),
+        checking(&[
+            ("npm", "listed"),
+            ("bun", "listed"),
+            ("scoop", "listing"),
+            ("cargo", "waiting"),
+            ("winget", "waiting"),
+        ])
+    );
+}
+
+#[test]
+fn while_the_registries_answer_only_sources_with_a_remote_catalog_are_still_asking() {
+    assert_eq!(
+        board(CheckStep::Asking, &many_sources()),
+        checking(&[
+            ("npm", "asking"),
+            ("bun", "asking"),
+            ("scoop", "listed"),
+            ("cargo", "asking"),
+            ("winget", "listed"),
+        ])
+    );
+}
+
+#[test]
+fn check_progress_skips_sources_that_are_off_or_missing_on_the_platform() {
+    let mut config = many_sources();
+    config.sources.bun = false;
+    config.sources.brew = true;
+    let labels: Vec<&str> = board(CheckStep::Starting, &config)
+        .iter()
+        .map(|row| row.label)
+        .collect();
+
+    assert_eq!(labels, ["npm", "scoop", "cargo", "winget"]);
+}
+
+#[test]
+fn the_tick_carries_the_same_check_progress_as_the_snapshot() {
+    let activity = Activity::Checking {
+        step: CheckStep::Listing(SourceKind::Winget),
+    };
+    let packages = vec![package("eslint", SourceKind::Npm, Status::Current)];
+    let view = view(&packages, Some(&activity));
+
+    assert_eq!(
+        tick_on(&view, &config(), "windows").check,
+        snapshot(&view, &config()).check
+    );
+}
+
+#[test]
+fn the_first_check_is_titled_as_a_search_not_as_nothing_found() {
+    let activity = Activity::Checking {
+        step: CheckStep::Listing(SourceKind::Npm),
+    };
+
+    assert_eq!(
+        snapshot(&view(&[], Some(&activity)), &config()).title,
+        "Looking for packages"
+    );
+    assert_eq!(snapshot(&view(&[], None), &config()).title, "Nothing found");
+}
+
+#[test]
+fn a_re_check_keeps_the_last_result_as_the_title_while_the_headline_shows_the_activity() {
+    let activity = Activity::Checking {
+        step: CheckStep::Listing(SourceKind::Winget),
+    };
+    let packages = vec![
+        outdated("prettier", SourceKind::Npm, "2.0.0"),
+        outdated("Git.Git", SourceKind::Winget, "2.47.1"),
+    ];
+    let snapshot = snapshot(&view(&packages, Some(&activity)), &config());
+
+    assert_eq!(snapshot.title, "2 updates available");
+    assert_eq!(snapshot.headline, "Checking winget");
+}
+
+fn section_of(snapshot: &Snapshot, label: &str) -> &'static str {
+    snapshot
+        .sources
+        .iter()
+        .find(|row| row.label == label)
+        .unwrap()
+        .section
+}
+
+#[test]
+fn a_source_sits_in_the_section_of_its_most_urgent_package() {
+    let mut config = many_sources();
+    config.sources.go = true;
+    let packages = vec![
+        package("eslint", SourceKind::Npm, Status::Current),
+        outdated("prettier", SourceKind::Npm, "2.0.0"),
+        package("typescript", SourceKind::Bun, Status::Current),
+        package("ripgrep", SourceKind::Cargo, Status::Unknown),
+        package("bat", SourceKind::Cargo, Status::Current),
+        package("7zip", SourceKind::Scoop, Status::Current),
+        package("gopls", SourceKind::Go, Status::Ignored),
+    ];
+    let snapshot = snapshot(&view(&packages, None), &config);
+
+    assert_eq!(section_of(&snapshot, "npm"), "updates");
+    assert_eq!(section_of(&snapshot, "cargo"), "attention");
+    assert_eq!(section_of(&snapshot, "bun"), "current");
+    assert_eq!(section_of(&snapshot, "scoop"), "current");
+    assert_eq!(section_of(&snapshot, "go"), "ignored");
+}
+
+#[test]
+fn an_enabled_source_without_packages_is_empty_and_a_switched_off_one_is_off() {
+    let snapshot = snapshot(&view(&[], None), &config());
+
+    assert_eq!(section_of(&snapshot, "npm"), "empty");
+    assert_eq!(section_of(&snapshot, "bun"), "off");
 }
 
 #[test]
