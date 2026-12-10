@@ -41,6 +41,7 @@ pub struct Snapshot {
     pub headline: String,
     pub title: String,
     pub busy: bool,
+    pub checking: bool,
     pub check: Vec<CheckRow>,
     pub version: &'static str,
     pub autostart: bool,
@@ -154,6 +155,7 @@ fn snapshot_on(view: &View, config: &Config, os: &str) -> Snapshot {
         headline: tray::headline(view),
         title: title(view),
         busy: view.activity.is_some(),
+        checking: matches!(view.activity, Some(Activity::Checking { .. })),
         check: check_rows(view.activity, config, os),
         version: env!("CARGO_PKG_VERSION"),
         autostart: view.autostart,
@@ -447,6 +449,7 @@ fn state_label(batch: &Batch, position: usize) -> &'static str {
 pub struct Tick {
     pub headline: String,
     pub busy: bool,
+    pub checking: bool,
     pub check: Vec<CheckRow>,
     pub batch: Vec<BatchRow>,
 }
@@ -459,6 +462,7 @@ fn tick_on(view: &View, config: &Config, os: &str) -> Tick {
     Tick {
         headline: tray::headline(view),
         busy: view.activity.is_some(),
+        checking: matches!(view.activity, Some(Activity::Checking { .. })),
         check: check_rows(view.activity, config, os),
         batch: batch_rows(view),
     }

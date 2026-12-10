@@ -1513,6 +1513,7 @@
       const updatableRows = () => state.snapshot.packages.filter((row) => selectable(row) && (!searching() || matches(row)));
 
       const applyBusy = () => {
+        el("check").disabled = state.snapshot.checking;
         const rows = updatableRows();
         const all = el("update-all");
         all.textContent = searching() ? scopedLabel(rows.length) : "Update all (" + rows.length + ")";
@@ -2106,6 +2107,7 @@
           const snapshot = state.snapshot;
           snapshot.headline = update.headline;
           snapshot.busy = update.busy;
+          snapshot.checking = update.checking;
           snapshot.batch = update.batch;
           snapshot.check = update.check;
           const batchMoved = shapeOf(update.batch) !== state.batchShape;

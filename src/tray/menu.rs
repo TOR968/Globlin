@@ -269,7 +269,13 @@ pub fn build(view: &View) -> Result<Built> {
             None,
         ))?;
     }
-    built.item(&MenuItem::with_id(ID_CHECK_NOW, "Check now", true, None))?;
+    let checking = matches!(view.activity, Some(Activity::Checking { .. }));
+    built.item(&MenuItem::with_id(
+        ID_CHECK_NOW,
+        "Check now",
+        !checking,
+        None,
+    ))?;
     built.item(&CheckMenuItem::with_id(
         ID_AUTOSTART,
         "Run at startup",

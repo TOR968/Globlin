@@ -514,8 +514,10 @@ listed one after another, so the name is always the one actually running.
 
 **A click while something runs is queued, never refused.** `App.queue` (`queue.rs`) holds the jobs asked
 for while `activity` is `Some`: `start_update`, `start_remove` and `start_self_update` push onto it instead
-of returning early, and `start_check` sets a flag (one asked for during a check is dropped, since that
-check is the answer). Every terminal message — `on_checked`, `on_updated`, `on_removed`, `on_replaced` —
+of returning early, and `start_check` sets a flag. The one exception is *Check now* during a check: that
+check is already the answer, so `start_check` drops the request, and the window's button and the tray
+item are disabled while `Activity::Checking` runs (`Snapshot.checking`, also carried by `Tick`) instead
+of looking clickable and doing nothing. During an update it stays enabled and queues the re-check. Every terminal message — `on_checked`, `on_updated`, `on_removed`, `on_replaced` —
 ends in `run_next`, which starts queued jobs in the order they were asked for, then a waiting self-update,
 then the re-check. So the follow-up check after an update or an uninstall runs once, after the last
 queued job, not between each. `push_update` drops a target still waiting or running in the batch (a row
@@ -559,6 +561,7 @@ Globlin open an address of its choosing.
 | --- | --- | --- | --- |
 | 2026-12-10 | Per-source blocks, status as structure, live check board | Minimal fixes (chips as a true filter, a status strip, in-place accordions) | Keeps the filter mode the user has to remember is on, leaves each source split between the updates card and a tile, and a status strip never shows *which* source is being read. |
 | 2026-12-10 | (same) | Two panes (a source rail beside the list) | The heaviest rebuild: at 960 px the rail costs ~200 px, seeing up-to-date packages takes an extra click, and Update all has to live above both panes. |
+| 2026-12-10 | *Check now* is disabled while a check runs (corrects "no button is disabled for being busy" for this one button) | Keep it enabled | During a check the click was already dropped, so an enabled button promised an action that never happened; repeated clicks looked like they did nothing. |
 
 ### The icon
 
