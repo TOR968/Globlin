@@ -712,6 +712,22 @@ foreach ($name in "updates", "batch", "settings") {
 }
 ```
 
+On macOS headless Chrome takes the same flags and waits for itself, so a plain loop does it; the text
+then renders in San Francisco instead of Segoe UI, which is how the 2026-12-10 set was made:
+
+```
+export GLOBLIN_SCREENSHOT_DIR="$TMPDIR/globlin-screenshots"
+cargo test -- --ignored --exact window::tests::dump_window_screenshots
+chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+for name in updates batch settings; do
+    "$chrome" --headless=new --disable-gpu --hide-scrollbars --force-dark-mode \
+        --user-data-dir="$GLOBLIN_SCREENSHOT_DIR/profile-$name" --force-device-scale-factor=2 \
+        --window-size=960,640 --screenshot="$PWD/docs/img/window-$name.png" \
+        "file://$GLOBLIN_SCREENSHOT_DIR/$name.html"
+    cp "docs/img/window-$name.png" "site/src/assets/window/$name.png"
+done
+```
+
 Regenerate them after any visible change to `src/window/ui.html` or to the fixtures in
 `src/window/tests.rs`, open each PNG to check it before committing, and commit them with the change.
 
