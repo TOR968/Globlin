@@ -66,7 +66,7 @@ const pairSizes = '(max-width: 900px) calc(100vw - 48px), (max-width: 1120px) ca
           </div>
         </div>
         <figure class="shot shot-hero">
-          <Picture src={updatesShot} {...shot} sizes={heroSizes} loading="eager" fetchpriority="high" alt="The Globlin window: three updates ready at the top with an Update all button, grouped by package manager, and every other package manager summarised as up to date below" />
+          <Picture src={updatesShot} {...shot} sizes={heroSizes} loading="eager" fetchpriority="high" alt="The Globlin window: three updates ready at the top with an Update all button, one block per package manager, and the package managers that are up to date folded below" />
         </figure>
       </div>
     </section>
@@ -75,9 +75,9 @@ const pairSizes = '(max-width: 900px) calc(100vw - 48px), (max-width: 1120px) ca
       <div class="shell">
         <h2>Updates first, everything else one click away</h2>
         <p class="lede">
-          What has fallen behind sits at the top, grouped by package manager, with one button for all of
-          it. Everything that is current folds into a tile per package manager. Even a hundred updates
-          stay readable: groups collapse, a long group shows its first rows and a &ldquo;show more&rdquo;.
+          What has fallen behind sits at the top, one block per package manager, with one button for all of
+          it. Everything that is current folds into its block and under its own heading. Even a hundred
+          updates stay readable: blocks collapse, a long one shows its first rows and a &ldquo;show more&rdquo;.
         </p>
         <div class="shots">
           <figure class="shot">
