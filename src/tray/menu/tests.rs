@@ -5,6 +5,7 @@ use semver::Version;
 
 fn package(name: &str, source: SourceKind, status: Status) -> Package {
     Package {
+        asks_admin: false,
         name: name.to_string(),
         current: "1.2.3".to_string(),
         source,
@@ -224,6 +225,7 @@ fn update_all_counts_winget_packages_alongside_the_rest() {
     let packages = vec![
         behind("prettier", "2.0.0"),
         Package {
+            asks_admin: false,
             name: "Git.Git".to_string(),
             current: "2.44.0".to_string(),
             source: SourceKind::Winget,
@@ -251,6 +253,7 @@ fn update_all_counts_winget_packages_alongside_the_rest() {
 )]
 fn an_outdated_winget_package_alone_offers_update_all() {
     let packages = vec![Package {
+        asks_admin: false,
         name: "Git.Git".to_string(),
         current: "2.44.0".to_string(),
         source: SourceKind::Winget,

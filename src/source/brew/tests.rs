@@ -146,6 +146,62 @@ fn uninstalling_removes_the_named_formula_or_cask() {
 }
 
 #[test]
+fn a_sudo_that_had_no_terminal_to_ask_on_is_a_password_refusal() {
+    let stderr = "sudo: a terminal is required to read the password; either use the -S option to read from standard input or configure an askpass helper\nsudo: a password is required\n";
+
+    assert!(needs_password(stderr));
+    assert!(!needs_password("Error: Download failed on Cask 'firefox'"));
+}
+
+#[test]
+fn a_cask_that_installs_or_forgets_a_pkg_asks_for_an_administrator() {
+    let reply = br#"{
+      "formulae": [],
+      "casks": [
+        {
+          "token": "microsoft-openjdk@21",
+          "version": "21.0.13.1-1",
+          "installed": "21.0.13.1",
+          "outdated": true,
+          "artifacts": [
+            { "uninstall": [{ "pkgutil": "com.microsoft.21.jdk" }] },
+            { "pkg": ["microsoft-jdk-21.0.13.1-macos-aarch64.pkg"] },
+            { "zap": [{ "trash": "~/Library/Java" }] }
+          ]
+        },
+        {
+          "token": "zoom",
+          "version": "6.5.0",
+          "installed": "6.4.0",
+          "outdated": true,
+          "artifacts": [{ "uninstall": [{ "pkgutil": "us.zoom.pkg.videomeeting" }] }]
+        },
+        {
+          "token": "localsend",
+          "version": "1.19.0",
+          "installed": "1.19.0",
+          "artifacts": [{ "app": ["LocalSend.app"] }, { "zap": [] }]
+        }
+      ]
+    }"#;
+
+    let asks: Vec<(String, bool)> = parse_info(reply)
+        .unwrap()
+        .into_iter()
+        .map(|installed| (installed.name, installed.asks_admin))
+        .collect();
+
+    assert_eq!(
+        asks,
+        [
+            ("microsoft-openjdk@21".to_string(), true),
+            ("zoom".to_string(), true),
+            ("localsend".to_string(), false),
+        ]
+    );
+}
+
+#[test]
 #[ignore = "runs the real brew: cargo test -- --ignored --exact source::brew::tests::the_real_brew_listing_still_parses"]
 fn the_real_brew_listing_still_parses() {
     let listing = Brew::new().unwrap().installed().unwrap();

@@ -1631,7 +1631,7 @@
         for (const [source, members] of groupBy(rows, (row) => row.source)) {
           const key = "updates:" + source;
           const keys = members.filter(selectable).map((row) => row.key);
-          const elevation = members[0].elevation;
+          const elevation = members.every((row) => row.elevation && row.elevation.label === members[0].elevation.label) ? members[0].elevation : null;
           const note = plural(members.length, "update", "updates") + (elevation ? " · " + elevation.label : "");
           const { head, open } = groupHead(key, true, source, note);
           if (elevation) head.title = elevation.detail;

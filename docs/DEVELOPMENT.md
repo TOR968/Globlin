@@ -751,6 +751,29 @@ Things about the environment the code has to work around, all verified rather th
   `could not run gem: No such file or directory`. `model::in_update_order` (applied in
   `App::start_update`) stable-sorts `SourceKind::installs_runtimes` targets to the end, so the gems, npm
   packages and pipx tools are updated while their runtime is still in place.
+- **`HOMEBREW_NO_AUTO_UPDATE` also freezes brew's catalog.** With it set, Homebrew 5 never downloads its
+  API JSON again (`Homebrew::API.fetch_api_files!` gets no stale age), so `brew info --installed` kept
+  reporting every package current from a two-week-old cache until the user ran brew in a terminal, and
+  then a pile of updates appeared at once. The listing now runs `brew update-if-needed` first (a no-op
+  unless the last update is older than `HOMEBREW_AUTO_UPDATE_SECS`; its failure is ignored, so an old brew
+  without the command just lists from its cache), then `brew info` without the variable. `upgrade` and
+  `uninstall` keep it, or each would run a full `brew update` of its own.
+- **brew's `sudo` has no terminal to ask on.** A cask whose artifact is a `.pkg` (`microsoft-openjdk@21`)
+  removes the old version with `/usr/bin/sudo`, and from a GUI app that fails with
+  `sudo: a terminal is required to read the password`. With `pam_tid.so` enabled in
+  `/etc/pam.d/sudo_local`, `sudo` needs no terminal: verified on macOS 27 that `sudo true </dev/null` from
+  a process without a tty shows the system Touch ID dialog and exits 0, and the README tells users to
+  turn it on. Globlin itself never handles the password and never sets `SUDO_ASKPASS`: a password dialog
+  drawn by Globlin is not the system's, and elevation is never Globlin's job. So such casks are marked
+  before the update instead: `brew::runs_as_root` sets `Installed.asks_admin` (carried into
+  `Package.asks_admin`) when the cask's `artifacts` hold a `pkg` or an `uninstall` step with `pkgutil`,
+  and `window::row` gives the row the **Touch ID** elevation tag; a source group shows a tag only when
+  every row in it has the same one. Other root-only steps (`launchctl`, `kext`, a privileged `script`) are
+  not detected. A failure that still reaches the missing-tty message, because Touch ID for sudo is off or
+  the dialog was cancelled, becomes `Refusal::NeedsPassword` through `Brew::refusal`, so the row is
+  `Skipped` with that reason rather than `Failed`. An earlier version of this change opened Terminal to
+  run `brew upgrade` there; it was dropped for the Touch ID route, which needs no extra action in the
+  window.
 - **`npm ls -g --json` exits non-zero when the global tree has problems** (an orphaned directory in
   `node_modules` is enough). The exit code is therefore ignored and stdout is parsed anyway; entries with
   no usable `version` are skipped instead of failing the whole listing.

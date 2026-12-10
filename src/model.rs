@@ -124,6 +124,7 @@ pub struct Installed {
     pub available: Option<String>,
     pub external: bool,
     pub previous: Option<String>,
+    pub asks_admin: bool,
 }
 
 impl Installed {
@@ -135,6 +136,7 @@ impl Installed {
             available: None,
             external: false,
             previous: None,
+            asks_admin: false,
         }
     }
 
@@ -147,6 +149,12 @@ impl Installed {
     #[must_use]
     pub fn with_previous(mut self, previous: Option<String>) -> Self {
         self.previous = previous;
+        self
+    }
+
+    #[must_use]
+    pub const fn with_asks_admin(mut self, asks_admin: bool) -> Self {
+        self.asks_admin = asks_admin;
         self
     }
 
@@ -182,6 +190,7 @@ pub struct Package {
     pub current: String,
     pub source: SourceKind,
     pub status: Status,
+    pub asks_admin: bool,
 }
 
 impl Package {
@@ -268,6 +277,7 @@ pub enum Refusal {
     Cancelled,
     Busy,
     InUse,
+    NeedsPassword,
 }
 
 impl Refusal {
@@ -277,6 +287,7 @@ impl Refusal {
             Self::Cancelled => "the administrator prompt was cancelled",
             Self::Busy => "another installation was in progress",
             Self::InUse => "its program is running; close it and update again",
+            Self::NeedsPassword => "it needs an administrator password; turn on Touch ID for sudo",
         }
     }
 }

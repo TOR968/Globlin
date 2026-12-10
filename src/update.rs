@@ -158,7 +158,15 @@ fn record(
             });
             RowState::Failed
         }
-        (None, Some(reason @ (Refusal::NotApplicable | Refusal::Cancelled | Refusal::InUse))) => {
+        (
+            None,
+            Some(
+                reason @ (Refusal::NotApplicable
+                | Refusal::Cancelled
+                | Refusal::InUse
+                | Refusal::NeedsPassword),
+            ),
+        ) => {
             outcome.skipped.push(Skipped {
                 name: target.name.clone(),
                 reason,
