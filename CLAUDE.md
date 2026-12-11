@@ -55,7 +55,7 @@ serves all three — see [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#other-platf
 state and lives inside the closure. Work that can block — a check, an update run — is spawned on a plain
 `std::thread` with a *clone* of `Config`, and reports back by sending a `Message` through
 `EventLoopProxy`. There are no locks and no shared state; anything a worker learns must travel as a
-`Message` variant (`main.rs:36`). Menu clicks arrive the same way: `tray_icon`'s global handler is
+`Message` variant (`main.rs`). Menu clicks arrive the same way: `tray_icon`'s global handler is
 forwarded into the same queue.
 
 **`Activity` is the concurrency guard; `Queue` is what waits behind it.** `App.activity: Option<Activity>`
@@ -89,7 +89,7 @@ arrives already in display order. `window/shell.rs` is the only file that touche
 `wry`, on every platform. Animation frames go through `tick`, not
 `render`, so an 8 fps spinner does not rebuild a 200-row list.
 
-**The tray menu no longer lists packages.** It is the short entry point — status, Open Globlin, Update
+**The tray menu does not list packages.** It is the short entry point — status, Open Globlin, Update
 all, Check now, Run at startup, Open last log, the self-update block, Support Globlin on Patreon, Globlin on GitHub, Quit — plus the live batch rows
 while an update runs, at most seven around the active one (`menu::shown_batch_rows`) and one
 "… N more" line, because a 100-package batch otherwise grows the menu past the screen. The package list
@@ -104,9 +104,9 @@ from the package endpoint's 302 `Location`, no body downloaded); the last three 
 `registry::numeric_is_newer`, because PEP 440 and NuGet are not semver. Two are filled by the source into
 `Installed.available`, and they differ only in what `None` means: `SelfReported` (winget, skills) —
 `None` is "no upgrade"; `SelfResolved` (uv, scoop, go, gem, brew, choco) — the source always fills the version it
-compared against, so `None` can only mean it could not find out, and reads `Unknown`. uv and gem are
+compared against, so `None` can only mean it could not find out, and reads `Unknown`. uv, gem and choco are
 `SelfResolved` because their outdated reports list *only* outdated packages, so a failed report and an
-up-to-date machine would otherwise look identical; choco joined them for the same reason. `check.rs` must never send `Git.Git` to
+up-to-date machine would otherwise look identical. `check.rs` must never send `Git.Git` to
 registry.npmjs.org. A version that cannot be compared reads `Unknown`, never `Current`. The model stores
 versions as `String`, because winget and choco emit `1.2.3.4` and `2024.01.15`, which are not semver
 and must still be displayable. The full endpoint rationale is in `docs/DEVELOPMENT.md#seven-catalogs`.
