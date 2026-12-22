@@ -28,8 +28,8 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
-          MAX_ATTEMPTS: 5
-          WAIT: 20m
+          MAX_ATTEMPTS: 10
+          WAIT: 3m
         run: |
           while true; do
             attempt=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" -q .run_attempt)
