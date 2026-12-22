@@ -154,6 +154,13 @@ const pairSizes = '(max-width: 900px) calc(100vw - 48px), (max-width: 1120px) ca
               <li>Download the .zip, unzip it, drag Globlin.app into Applications.</li>
               <li>Open it. When macOS says it could not verify Globlin, choose Done.</li>
               <li>System Settings → Privacy &amp; Security → Open Anyway. It is signed ad hoc, not notarised, so this is needed once.</li>
+              <li>
+                Or skip both prompts: run this once in Terminal before opening it.
+                <button type="button" class="copy" data-copy>
+                  <code>xattr -dr com.apple.quarantine /Applications/Globlin.app</code>
+                  <span class="copy-label" aria-live="polite">Copy</span>
+                </button>
+              </li>
             </ol>
             <DownloadButton slot="actions" file="globlin-macos-apple-silicon.zip" icon="apple" label="Download .zip" />
             <p slot="alt" class="platform-alt">Lives in the menu bar; in the Dock only while its window is open.</p>
@@ -209,4 +216,5 @@ const pairSizes = '(max-width: 900px) calc(100vw - 48px), (max-width: 1120px) ca
   <SiteFooter />
 
   <script src="@/scripts/release.ts"></script>
+  <script src="@/scripts/copy.ts"></script>
 </Base>

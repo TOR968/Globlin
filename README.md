@@ -45,21 +45,21 @@ running every time you log in.
 
 ### macOS
 
-Apple Silicon (M1 and later), macOS 11 or newer. The app is signed ad hoc, not notarised, so macOS asks
-you to allow it once:
+Apple Silicon (M1 and later), macOS 11 or newer. The app is signed ad hoc, not notarised, so macOS
+blocks the first launch until you allow it once.
 
 1. Download **`globlin-macos-apple-silicon.zip`**.
 2. Unzip it and drag **Globlin.app** into *Applications*.
-3. Open Globlin.app. macOS answers *"Globlin" Not Opened — Apple could not verify…*; choose **Done**, not
-   *Move to Trash*.
-4. Open *System Settings → Privacy & Security*, scroll to the bottom and choose **Open Anyway** next to
-   Globlin, then confirm. The button only shows for about an hour after the blocked launch. If it is not
-   there, run this once in Terminal and open the app again:
+3. Clear the download quarantine — run this once in Terminal:
 
    ```sh
    xattr -dr com.apple.quarantine /Applications/Globlin.app
    ```
 
+4. Open Globlin.app. Without Terminal: open it anyway, answer *"Globlin" Not Opened — Apple could not
+   verify…* with **Done** (not *Move to Trash*), then choose **Open Anyway** next to Globlin at the bottom
+   of *System Settings → Privacy & Security* and confirm. That button only shows for about an hour after
+   the blocked launch.
 5. Globlin now sits in the menu bar at the top right. While its window is open it also shows in the
    Dock and in ⌘-Tab; closing the window sends it back to the menu bar only.
 6. Optional: allow its notifications under *System Settings → Notifications → Globlin*, and tick **Run at
