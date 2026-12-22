@@ -1,0 +1,63 @@
+name: Retry missing runner
+
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+concurrency:
+  group: retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: true
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    name: Rerun jobs that never got a runner
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Wait for a runner and rerun
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          MAX_ATTEMPTS: 5
+          WAIT: 20m
+        run: |
+          while true; do
+            attempt=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" -q .run_attempt)
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              echo "::warning::No runner after $attempt attempts, rerun it by hand later"
+              exit 0
+            fi
+
+            jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+              -q '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')
+            for job in $jobs; do
+              messages=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" -q '.[].message')
+              if [[ "$messages" != *"not acquired by Runner"* ]]; then
+                echo "Job $job failed for another reason, leaving the run alone"
+                exit 0
+              fi
+            done
+
+            sleep "$WAIT"
+            newest=$(gh run list --workflow "$WORKFLOW_ID" --branch="$BRANCH" --limit 1 --json databaseId -q '.[0].databaseId')
+            if [ "$newest" != "$RUN_ID" ]; then
+              echo "A newer run replaced this one"
+              exit 0
+            fi
+
+            gh run rerun "$RUN_ID" --failed || echo "Already rerun by somebody else"
+            sleep 30
+            if gh run watch "$RUN_ID" --exit-status --interval 60 > /dev/null; then
+              exit 0
+            fi
+          done

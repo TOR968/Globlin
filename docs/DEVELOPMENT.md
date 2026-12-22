@@ -1347,7 +1347,7 @@ and a toolchain bump should not turn a green build red.
 
 ## CI and releases
 
-Three workflows. `release-plz.yml` stays Windows-only, which is not obvious: computing a version number
+Four workflows. `release-plz.yml` stays Windows-only, which is not obvious: computing a version number
 sounds platform-independent, but release-plz runs `cargo package` with verification to compare the packaged files against the last
 release, and verification *compiles* the crate. `tao` and `tray-icon` sit in plain `[dependencies]`, so on
 a Linux runner they pull the GTK stack and the build dies on `The system library glib-2.0 ... was not
@@ -1364,6 +1364,11 @@ determining versions.
   [When the installer owns the directory](#when-the-installer-owns-the-directory)). The macOS job bundles
   `Globlin.app`, verifies its signature and attaches the zip (see [macOS](#macos)). The `#[ignore]`d
   tests never run here.
+- **`retry-missing-runner.yml`** — after a failed `ci.yml` or `release.yml` run. When GitHub had no runner
+  for a job (annotation *not acquired by Runner*, seen on macOS ARM64), it waits 20 minutes and reruns the
+  failed jobs, up to five attempts in all. A run with any other failure, or one a newer run on the same
+  branch has replaced, is left alone. It runs from the default branch only, so a change to it takes effect
+  after the merge.
 - **`release.yml`** — a `v*` tag only. A `build` matrix on `windows-latest` and `windows-11-arm` tests,
   builds, names the binary for its architecture (`globlin.exe`, `globlin-arm64.exe`), writes its
   `.sha256`, and uploads it to VirusTotal for a **Virus scan** section named after the file — see below.
