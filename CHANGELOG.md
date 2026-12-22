@@ -7,6 +7,21 @@ Commits](https://www.conventionalcommits.org/en/v1.0.0/), so the commit message 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.34](https://github.com/TOR968/Globlin/compare/v0.4.33...v0.4.34) - 2026-12-22
+
+### Fixed
+
+- *(deps)* update serde_json to 1.0.157 to fix three security advisories
+
+### Other
+
+- Merge pull request #167 from TOR968/deps/minisign-verify
+- Merge remote-tracking branch 'origin/master' into deps/cargo-minor
+- Merge remote-tracking branch 'origin/master' into deps/serde-security
+- *(deps)* update minisign-verify to 0.3.2
+- *(deps)* update Cargo.lock patch and minor versions
+- drop a stale line reference and change-relative wording from CLAUDE.md
+
 ## [0.4.33](https://github.com/TOR968/Globlin/compare/v0.4.32...v0.4.33) - 2026-12-10
 
 ### Fixed
