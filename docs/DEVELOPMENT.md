@@ -1013,7 +1013,7 @@ deployment live, so a type error never takes the page down.
 cd site
 bun install
 bun run dev      # http://localhost:4321
-bun run check    # astro check, 0 errors before every commit
+bun run check    # astro sync, then tsc with the Astro content mapper; 0 errors before every commit
 bun run build    # writes dist/
 ```
 
