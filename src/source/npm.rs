@@ -128,10 +128,7 @@ impl Npm {
             .and_then(|root| std::fs::read_to_string(root.join(LOCKFILE)).ok());
         Origins {
             root,
-            registries: registries
-                .as_deref()
-                .map(parse_registries)
-                .unwrap_or_default(),
+            registries: registries.as_deref().map_or_default(parse_registries),
             lock: lock.as_deref().and_then(parse_lock).unwrap_or_default(),
         }
     }

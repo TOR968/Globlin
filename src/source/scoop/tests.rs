@@ -45,7 +45,7 @@ fn a_manifest_that_is_not_json_is_not_a_version() {
 fn a_root_without_an_apps_directory_is_empty_rather_than_a_panic() {
     let root = std::env::temp_dir().join("globlin-test-absent-scoop");
 
-    assert!(listing(&root).is_empty());
+    assert_eq!(listing(&root), [] as [crate::model::Installed; 0]);
 }
 
 #[test]

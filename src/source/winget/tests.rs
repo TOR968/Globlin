@@ -151,8 +151,11 @@ fn progress_noise_before_the_header_is_ignored() {
 
 #[test]
 fn output_without_a_table_is_empty_not_a_panic() {
-    assert!(parse_table("No installed package found matching input criteria.").is_empty());
-    assert!(parse_table("").is_empty());
+    assert_eq!(
+        parse_table("No installed package found matching input criteria."),
+        [] as [crate::model::Installed; 0]
+    );
+    assert_eq!(parse_table(""), [] as [crate::model::Installed; 0]);
 }
 
 #[test]

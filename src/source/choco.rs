@@ -53,8 +53,7 @@ impl Choco {
 
     fn run(&self, arguments: &[&str]) -> String {
         run_listing(hidden_command(&self.command).args(arguments))
-            .map(|output| stdout_text(&output))
-            .unwrap_or_default()
+            .map_or_default(|output| stdout_text(&output))
     }
 
     fn outdated_report(&self) -> Option<String> {

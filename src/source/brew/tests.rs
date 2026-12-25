@@ -117,7 +117,7 @@ fn a_current_cask_offers_the_installed_version() {
 fn a_reply_with_no_casks_section_still_parses() {
     let listing = parse_info(br#"{"formulae": []}"#).unwrap();
 
-    assert!(listing.is_empty());
+    assert_eq!(listing, [] as [crate::model::Installed; 0]);
 }
 
 #[test]

@@ -60,10 +60,7 @@ fn body(packages: &[Package]) -> String {
                 package.name,
                 package.source.suffix(),
                 package.current,
-                package
-                    .latest()
-                    .map(ToString::to_string)
-                    .unwrap_or_default()
+                package.latest().map_or_default(ToString::to_string)
             )
         })
         .collect::<Vec<String>>()

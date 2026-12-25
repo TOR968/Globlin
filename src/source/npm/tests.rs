@@ -42,7 +42,7 @@ fn reads_the_version_and_tags_the_source() {
 #[test]
 fn a_listing_without_dependencies_is_empty_not_an_error() {
     let installed = parse_listing(br#"{"name":"npm"}"#).unwrap();
-    assert!(installed.is_empty());
+    assert_eq!(installed, [] as [crate::model::Installed; 0]);
 }
 
 #[test]
@@ -361,9 +361,9 @@ const LOCK: &str = r#"{
 fn origins(registry: Option<&str>) -> Origins {
     Origins {
         root: None,
-        registries: registry
-            .map(|registry| BTreeMap::from([("registry".to_owned(), registry.to_owned())]))
-            .unwrap_or_default(),
+        registries: registry.map_or_default(|registry| {
+            BTreeMap::from([("registry".to_owned(), registry.to_owned())])
+        }),
         lock: parse_lock(LOCK).unwrap(),
     }
 }

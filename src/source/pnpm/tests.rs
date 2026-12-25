@@ -48,8 +48,11 @@ fn a_package_listed_by_two_projects_is_reported_once() {
 
 #[test]
 fn output_that_is_not_json_is_empty_rather_than_fatal() {
-    assert!(parse_listing("ERR_PNPM_NO_GLOBAL_DIR").is_empty());
-    assert!(parse_listing("").is_empty());
+    assert_eq!(
+        parse_listing("ERR_PNPM_NO_GLOBAL_DIR"),
+        [] as [crate::model::Installed; 0]
+    );
+    assert_eq!(parse_listing(""), [] as [crate::model::Installed; 0]);
 }
 
 fn arguments(command: &std::process::Command) -> Vec<String> {

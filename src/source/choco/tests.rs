@@ -122,7 +122,7 @@ fn a_package_absent_from_the_outdated_report_is_resolved_to_its_own_version() {
 fn a_failed_outdated_report_leaves_every_package_unresolved_not_current() {
     let installed = merge(LISTING, None);
 
-    assert!(!installed.is_empty());
+    assert_ne!(installed, [] as [crate::model::Installed; 0]);
     assert!(installed.iter().all(|item| item.available.is_none()));
     assert_eq!(
         SourceKind::Choco.catalog(),
@@ -155,7 +155,7 @@ fn chocolatey_one_needs_the_local_only_flag() {
 
 #[test]
 fn empty_output_is_no_packages_rather_than_a_panic() {
-    assert!(merge("", Some("")).is_empty());
+    assert_eq!(merge("", Some("")), [] as [crate::model::Installed; 0]);
 }
 
 #[test]
