@@ -64,7 +64,7 @@ objc2 = "0.6"
 notify-rust = "4"
 
 [target.'cfg(windows)'.dependencies]
-tauri-winrt-notification = "0.8"
+tauri-winrt-notification = "0.9"
 winreg = "0.56"
 windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
