@@ -7,6 +7,17 @@ Commits](https://www.conventionalcommits.org/en/v1.0.0/), so the commit message 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.35](https://github.com/TOR968/Globlin/compare/v0.4.34...v0.4.35) - 2026-12-25
+
+### Other
+
+- *(deps)* update the Rust toolchain to 1.101.0
+- *(deps)* bump tauri-winrt-notification to 0.9
+- *(deps)* bump windows-sys to 0.101
+- *(deps)* bump tray-icon to 0.29
+- *(deps)* update ureq to 3.6, the remaining patch and minor crates and two CI actions
+- macOS quarantine command as an install step with a copy button
+
 ## [0.4.34](https://github.com/TOR968/Globlin/compare/v0.4.33...v0.4.34) - 2026-12-22
 
 ### Fixed
