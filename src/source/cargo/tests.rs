@@ -42,8 +42,11 @@ fn a_crate_installed_from_git_is_dropped_because_crates_io_cannot_answer_for_it(
 
 #[test]
 fn a_version_that_is_not_semver_is_not_a_crate() {
-    assert!(parse_listing("odd vnot-a-version:\n").is_empty());
-    assert!(parse_listing("").is_empty());
+    assert_eq!(
+        parse_listing("odd vnot-a-version:\n"),
+        [] as [crate::model::Installed; 0]
+    );
+    assert_eq!(parse_listing(""), [] as [crate::model::Installed; 0]);
 }
 
 #[test]

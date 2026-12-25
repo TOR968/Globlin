@@ -130,7 +130,10 @@ fn an_older_version_in_a_writable_directory_does_not_keep_a_gem_whose_newest_is_
     with_specification(&home, &[], "rake-13.0.6");
     with_specification(&home, &[], "rake-13.2.10");
 
-    assert!(owned(parse_listing(LISTING), &specifications(&[home])).is_empty());
+    assert_eq!(
+        owned(parse_listing(LISTING), &specifications(&[home])),
+        [] as [crate::model::Installed; 0]
+    );
 }
 
 #[test]

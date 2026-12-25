@@ -65,9 +65,15 @@ fn the_localised_header_above_the_dashes_is_never_a_tool() {
 
 #[test]
 fn output_without_a_table_is_empty_rather_than_fatal() {
-    assert!(parse_table("No tools were found.\n").is_empty());
-    assert!(parse_table("").is_empty());
-    assert!(parse_json("error: unrecognized option --format").is_empty());
+    assert_eq!(
+        parse_table("No tools were found.\n"),
+        [] as [crate::model::Installed; 0]
+    );
+    assert_eq!(parse_table(""), [] as [crate::model::Installed; 0]);
+    assert_eq!(
+        parse_json("error: unrecognized option --format"),
+        [] as [crate::model::Installed; 0]
+    );
 }
 
 #[test]

@@ -103,8 +103,7 @@ impl Winget {
             "--disable-interactivity",
             "--accept-source-agreements",
         ]))
-        .map(|output| machine_wide_msis(&stdout_text(&output)))
-        .unwrap_or_default()
+        .map_or_default(|output| machine_wide_msis(&stdout_text(&output)))
     }
 
     fn upgrade(&self, id: &str, for_everyone: bool) -> Command {
@@ -202,8 +201,7 @@ impl Winget {
         self.in_shell(&started_by_user_script(location))
             .and_then(|mut command| run_listing(&mut command).ok())
             .filter(|output| output.status.success())
-            .map(|output| lines(&stdout_text(&output)))
-            .unwrap_or_default()
+            .map_or_default(|output| lines(&stdout_text(&output)))
     }
 
     fn start_again(&self, location: &str, programs: &[String]) -> Option<Command> {
@@ -280,8 +278,7 @@ impl PackageSource for Winget {
             .and_then(|location| self.in_shell(&running_script(&location)))
             .and_then(|mut command| run_listing(&mut command).ok())
             .filter(|output| output.status.success())
-            .map(|output| lines(&stdout_text(&output)))
-            .unwrap_or_default()
+            .map_or_default(|output| lines(&stdout_text(&output)))
     }
 
     fn close_running(&self, name: &str) -> Result<Option<Command>> {

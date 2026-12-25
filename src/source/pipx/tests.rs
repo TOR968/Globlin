@@ -38,8 +38,11 @@ fn pipx_reports_no_upgrade_of_its_own_so_the_feed_has_to_answer() {
 
 #[test]
 fn a_line_that_is_not_two_columns_is_not_a_tool() {
-    assert!(parse_listing("nothing has been installed with pipx\n").is_empty());
-    assert!(parse_listing("").is_empty());
+    assert_eq!(
+        parse_listing("nothing has been installed with pipx\n"),
+        [] as [crate::model::Installed; 0]
+    );
+    assert_eq!(parse_listing(""), [] as [crate::model::Installed; 0]);
 }
 
 #[test]

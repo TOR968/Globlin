@@ -392,8 +392,8 @@ fn sources_that_list_nothing_without_failing_are_an_empty_success() {
 
     let listing = collect(&sources, &|_| {}).unwrap();
 
-    assert!(listing.installed.is_empty());
-    assert!(listing.skipped.is_empty());
+    assert_eq!(listing.installed, [] as [crate::model::Installed; 0]);
+    assert_eq!(listing.skipped, [] as [String; 0]);
 }
 
 #[test]
@@ -451,12 +451,14 @@ fn a_package_installed_from_outside_its_registry_is_never_looked_up_or_offered()
         Version::parse("99.0.0").unwrap(),
     );
 
-    assert!(lookup_names(
-        std::slice::from_ref(&linked),
-        &Config::default(),
-        Catalog::Npm
-    )
-    .is_empty());
+    assert_eq!(
+        lookup_names(
+            std::slice::from_ref(&linked),
+            &Config::default(),
+            Catalog::Npm
+        ),
+        [] as [String; 0]
+    );
     assert_eq!(
         classify(linked, &Config::default(), &latest).status,
         Status::Unknown

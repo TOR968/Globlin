@@ -24,8 +24,11 @@ fn each_row_is_a_module_and_its_version() {
 
 #[test]
 fn a_warning_line_from_powershell_is_not_a_module() {
-    assert!(parse_listing("WARNING: Unable to find module repositories.\n").is_empty());
-    assert!(parse_listing("").is_empty());
+    assert_eq!(
+        parse_listing("WARNING: Unable to find module repositories.\n"),
+        [] as [crate::model::Installed; 0]
+    );
+    assert_eq!(parse_listing(""), [] as [crate::model::Installed; 0]);
 }
 
 #[test]
