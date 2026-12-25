@@ -83,7 +83,10 @@ fn only_the_enabled_sources_are_built() {
 fn a_node_modules_root_without_a_manifest_is_empty_not_a_panic() {
     let root = std::env::temp_dir().join("globlin-test-absent-root");
 
-    assert!(node_modules_listing(&root, SourceKind::Yarn).is_empty());
+    assert_eq!(
+        node_modules_listing(&root, SourceKind::Yarn),
+        [] as [crate::model::Installed; 0]
+    );
 }
 
 fn scratch_dir(label: &str) -> PathBuf {
@@ -244,9 +247,10 @@ fn a_failed_command_that_listed_nothing_is_an_error_not_an_empty_source() {
 
 #[test]
 fn a_successful_command_that_listed_nothing_is_an_empty_source() {
-    assert!(listed(Vec::<String>::new(), "pnpm ls -g", &finished(true))
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        listed(Vec::<String>::new(), "pnpm ls -g", &finished(true)).unwrap(),
+        [] as [String; 0]
+    );
 }
 
 #[test]

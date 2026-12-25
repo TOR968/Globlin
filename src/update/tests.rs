@@ -120,7 +120,7 @@ fn a_target_that_cannot_be_started_is_reported_as_failed() {
     let outcome = run(&fake.config, &[target("alpha")], &[], |_| {});
 
     assert_eq!(outcome.failed, vec!["alpha".to_string()]);
-    assert!(outcome.updated.is_empty());
+    assert_eq!(outcome.updated, [] as [crate::model::UpdateTarget; 0]);
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn a_real_npm_failure_lands_in_the_log() {
     let outcome = run(&Config::default(), &[target(&name)], &[], |_| {});
 
     assert_eq!(outcome.failed, vec![name.clone()]);
-    assert!(outcome.updated.is_empty());
+    assert_eq!(outcome.updated, [] as [crate::model::UpdateTarget; 0]);
     let log =
         std::fs::read_to_string(diagnostics::log_path()).expect("the failure log should exist");
     assert!(
@@ -360,7 +360,7 @@ fn an_approval_that_cannot_be_saved_fails_every_target_without_running_it() {
     );
 
     assert_eq!(outcome.failed, vec!["alpha".to_string()]);
-    assert!(outcome.blocked.is_empty());
+    assert_eq!(outcome.blocked, [] as [crate::model::Blocked; 0]);
     assert!(seen.lock().unwrap().is_empty());
 }
 
@@ -392,7 +392,7 @@ fn a_package_that_updated_leaves_the_approvals() {
 
     settle(&mut approvals, &outcome);
 
-    assert!(approvals.is_empty());
+    assert_eq!(approvals, [] as [crate::model::Blocked; 0]);
 }
 
 #[test]
@@ -550,7 +550,10 @@ fn auto_approval_leaves_blocked_targets_for_the_dialog_when_the_setting_is_off()
         ..Outcome::default()
     };
 
-    assert!(auto_approvals(&outcome, false).is_empty());
+    assert_eq!(
+        auto_approvals(&outcome, false),
+        [] as [crate::model::Blocked; 0]
+    );
 }
 
 #[test]
@@ -561,7 +564,10 @@ fn a_retry_that_is_blocked_again_goes_to_the_dialog_instead_of_looping() {
         ..Outcome::default()
     };
 
-    assert!(auto_approvals(&outcome, true).is_empty());
+    assert_eq!(
+        auto_approvals(&outcome, true),
+        [] as [crate::model::Blocked; 0]
+    );
 }
 
 fn sourced(name: &str, source: SourceKind) -> UpdateTarget {
@@ -734,7 +740,7 @@ fn a_failed_update_with_nothing_running_stays_an_ordinary_failure() {
         panic!("the update had no command, so it cannot have succeeded");
     };
     assert_eq!(failure.refusal, None);
-    assert!(failure.programs.is_empty());
+    assert_eq!(failure.programs, [] as [String; 0]);
 }
 
 #[test]
@@ -748,7 +754,7 @@ fn an_in_use_target_is_skipped_and_handed_to_the_window_with_its_programs() {
 
     let (outcome, steps, _) = driven(&targets, vec![Err(in_use)]);
 
-    assert!(outcome.failed.is_empty());
+    assert_eq!(outcome.failed, [] as [String; 0]);
     assert_eq!(
         outcome.in_use,
         vec![InUse {
@@ -794,7 +800,7 @@ fn an_update_that_needed_a_password_is_skipped_not_failed() {
 
     let (outcome, steps, _) = driven(&targets, vec![Err(refused)]);
 
-    assert!(outcome.failed.is_empty());
+    assert_eq!(outcome.failed, [] as [String; 0]);
     assert_eq!(
         outcome.skipped,
         vec![Skipped {
@@ -838,7 +844,7 @@ fn an_update_refused_because_another_installer_was_running_is_tried_again_at_the
 
     assert_eq!(calls, 3);
     assert_eq!(outcome.updated, vec![target("Gh"), target("Epic")]);
-    assert!(outcome.failed.is_empty());
+    assert_eq!(outcome.failed, [] as [String; 0]);
     assert!(matches!(
         steps.last(),
         Some(Step::Finished {
@@ -878,7 +884,7 @@ fn a_portable_package_whose_program_is_running_is_skipped_not_failed() {
     );
 
     assert_eq!(calls, 1);
-    assert!(outcome.failed.is_empty());
+    assert_eq!(outcome.failed, [] as [String; 0]);
     assert_eq!(
         outcome.skipped,
         vec![Skipped {
@@ -904,7 +910,7 @@ fn an_update_that_does_not_apply_or_whose_prompt_was_cancelled_is_skipped_not_fa
         vec![refused(Refusal::NotApplicable), refused(Refusal::Cancelled)],
     );
 
-    assert!(outcome.failed.is_empty());
+    assert_eq!(outcome.failed, [] as [String; 0]);
     assert_eq!(
         outcome.skipped,
         vec![

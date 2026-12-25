@@ -38,9 +38,7 @@ impl Go {
     }
 
     fn run(&self, arguments: &[&str]) -> String {
-        run_listing(&mut self.command(arguments))
-            .map(|output| stdout_text(&output))
-            .unwrap_or_default()
+        run_listing(&mut self.command(arguments)).map_or_default(|output| stdout_text(&output))
     }
 
     fn bin_dir(&self) -> Option<PathBuf> {

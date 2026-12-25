@@ -11,8 +11,11 @@ fn reads_dependency_names_from_the_global_manifest() {
 
 #[test]
 fn an_empty_global_store_yields_no_packages() {
-    assert!(manifest_names("{}").unwrap().is_empty());
-    assert!(manifest_names(r#"{"dependencies":{}}"#).unwrap().is_empty());
+    assert_eq!(manifest_names("{}").unwrap(), [] as [String; 0]);
+    assert_eq!(
+        manifest_names(r#"{"dependencies":{}}"#).unwrap(),
+        [] as [String; 0]
+    );
 }
 
 #[test]

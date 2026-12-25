@@ -227,7 +227,7 @@ fn the_sidebar_counts_are_per_source_not_global() {
 fn an_idle_window_carries_no_batch_rows() {
     let snapshot = snapshot(&view(&[], None), &config());
 
-    assert!(snapshot.batch.is_empty());
+    assert_eq!(snapshot.batch, [] as [crate::window::BatchRow; 0]);
     assert!(!snapshot.busy);
     assert!(!snapshot.checking);
 }
@@ -372,7 +372,7 @@ fn a_package_waiting_in_the_queue_reaches_the_page_marked_pending() {
     assert_eq!(pending("alpha"), Some("update"));
     assert_eq!(pending("beta"), Some("uninstall"));
     assert_eq!(pending("gamma"), None);
-    assert!(snapshot.batch.is_empty());
+    assert_eq!(snapshot.batch, [] as [crate::window::BatchRow; 0]);
 }
 
 #[test]
@@ -384,7 +384,7 @@ fn the_tick_carries_only_what_the_animation_changes() {
 
     assert!(update.busy);
     assert!(update.checking);
-    assert!(update.batch.is_empty());
+    assert_eq!(update.batch, [] as [crate::window::BatchRow; 0]);
     assert_eq!(update.headline, "Checking for updates");
     assert_eq!(
         update.check,
@@ -415,7 +415,10 @@ fn many_sources() -> Config {
 fn an_idle_window_carries_no_check_progress() {
     let packages = vec![outdated("prettier", SourceKind::Npm, "2.0.0")];
 
-    assert!(snapshot(&view(&packages, None), &config()).check.is_empty());
+    assert_eq!(
+        snapshot(&view(&packages, None), &config()).check,
+        [] as [crate::window::CheckRow; 0]
+    );
 }
 
 #[test]
@@ -706,7 +709,7 @@ fn a_package_nothing_reported_in_use_offers_no_close() {
 fn a_window_with_nothing_blocked_has_no_approvals() {
     let snapshot = snapshot(&view(&[], None), &config());
 
-    assert!(snapshot.approvals.is_empty());
+    assert_eq!(snapshot.approvals, [] as [crate::window::ApprovalRow; 0]);
 }
 
 #[test]

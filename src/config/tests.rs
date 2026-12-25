@@ -137,7 +137,10 @@ fn saving_replaces_the_file_whole_and_leaves_no_staging_file_behind() {
 #[test]
 fn only_the_sources_whose_one_prompt_switch_is_on_share_a_prompt() {
     let mut config = Config::default();
-    assert!(config.one_prompt_kinds().is_empty());
+    assert_eq!(
+        config.one_prompt_kinds(),
+        [] as [crate::model::SourceKind; 0]
+    );
 
     config.winget_one_prompt = true;
     assert_eq!(config.one_prompt_kinds(), vec![SourceKind::Winget]);
@@ -177,7 +180,7 @@ fn un_ignoring_removes_both_the_bare_and_the_scoped_entry() {
     };
     config.set_ignored("prettier", SourceKind::Npm, false);
 
-    assert!(config.ignore.is_empty());
+    assert_eq!(config.ignore, [] as [String; 0]);
 }
 
 #[test]

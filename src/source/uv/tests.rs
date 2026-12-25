@@ -82,8 +82,11 @@ fn a_failed_outdated_report_leaves_every_tool_unresolved_rather_than_current() {
 
 #[test]
 fn the_no_tools_notice_is_not_a_tool() {
-    assert!(parse_listing("No tools installed\n").is_empty());
-    assert!(parse_listing("").is_empty());
+    assert_eq!(
+        parse_listing("No tools installed\n"),
+        [] as [crate::model::Installed; 0]
+    );
+    assert_eq!(parse_listing(""), [] as [crate::model::Installed; 0]);
 }
 
 #[test]

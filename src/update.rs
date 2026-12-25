@@ -214,8 +214,7 @@ fn in_use(sources: &[Box<dyn PackageSource>], target: &UpdateTarget, failure: Fa
         return failure;
     }
     let programs = source::source_for(sources, &target.name, target.source)
-        .map(|source| source.running(&target.name))
-        .unwrap_or_default();
+        .map_or_default(|source| source.running(&target.name));
     if programs.is_empty() {
         return failure;
     }
