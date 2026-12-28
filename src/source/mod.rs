@@ -292,7 +292,7 @@ pub(crate) fn plain_name(name: &str) -> Option<&str> {
     let plain = !name.is_empty()
         && name
             .chars()
-            .all(|glyph| glyph.is_ascii_alphanumeric() || matches!(glyph, '.' | '_' | '-'));
+            .all(|glyph| glyph.is_ascii_alphanumeric() || matches!(glyph, '.' | '_' | '-' | '+'));
     plain.then_some(name)
 }
 

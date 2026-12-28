@@ -183,7 +183,7 @@ rest, and the elevation is left to Windows' own prompt:
   `$null`, and the script exits 0 — a refusal that reads as a success. Exit codes 1641 and 3010 (a reboot
   is pending) count as success; any other non-zero code exits through with a pointer to choco's own log,
   because an elevated process's output cannot be captured by an unelevated parent. The package name is
-  pasted into the script, so it must pass `source::plain_name` (`[A-Za-z0-9._-]`, the same rule
+  pasted into the script, so it must pass `source::plain_name` (`[A-Za-z0-9._+-]`, the same rule
   psgallery uses) or no command is built at all.
 - **One prompt per package by default**, so the queue's per-row progress keeps working for choco. A
   batch of five choco packages shows five prompts; saying *No* fails that one package and the queue moves
@@ -214,7 +214,8 @@ rest, and the elevation is left to Windows' own prompt:
   It exits 0 when there are none, with the code itself when they are all the same, and with 1 when
   they differ. `Start-Process` joins `-ArgumentList` with spaces and the inner PowerShell re-parses that
   as a command line, which strips double quotes, so the inner script uses single quotes only (a test
-  pins that). Every id must pass `plain_name`, so an `ARP\…\{GUID}` id fails the group rather than being
+  pins that). Every id must pass `plain_name` (which allows `+`, because
+  `Microsoft.VCRedist.2015+.x64` and `Notepad++.Notepad++` carry one), so an `ARP\…\{GUID}` id fails the group rather than being
   pasted into a script. Results are read back by version, as for choco; a member counts as moved only
   when no listed row with its id still carries the old version, because winget can list two installs
   under one id (ClickUp's Store build beside its desktop build) and the untouched one would otherwise
