@@ -646,3 +646,23 @@ fn a_shared_run_keeps_a_machine_wide_msi_machine_wide_and_leaves_the_others_alon
     );
     assert!(!script.contains('"'), "{script}");
 }
+
+#[test]
+fn a_folder_named_like_a_program_does_not_end_the_uninstaller_path() {
+    assert_eq!(
+        uninstaller_folder(
+            r"  UninstallString  REG_SZ  C:\Tools\app.exe.dir\uninstall.exe /S",
+            r"C:\WINDOWS"
+        )
+        .as_deref(),
+        Some(r"C:\Tools\app.exe.dir\")
+    );
+}
+
+#[test]
+fn a_byte_order_mark_does_not_hide_the_first_machine_wide_msi() {
+    assert_eq!(
+        machine_wide_msis(&format!("\u{feff}{DETAILS}")),
+        vec!["ArtCraft.WordCraft"]
+    );
+}

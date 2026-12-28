@@ -1063,7 +1063,7 @@ fn a_group_that_could_not_run_logs_its_reason_once_and_fails_every_member() {
 fn in_a_shared_run_every_unchanged_member_carries_its_own_refusal() {
     let results = group_results(
         vec![false, true, false, false],
-        "winget: not applicable\n".to_string(),
+        "winget: not applicable\n",
         vec![
             Some(Refusal::NotApplicable),
             None,
@@ -1118,4 +1118,82 @@ fn busy_members_of_a_shared_run_are_retried_together_under_one_more_prompt() {
 
     assert_eq!(runs.into_inner().unwrap(), vec![vec![0, 1, 2], vec![0, 2]]);
     assert_eq!(outcome.updated.len(), 3);
+}
+
+#[test]
+fn a_shared_runs_log_goes_to_a_failure_that_is_recorded_now_not_to_one_waiting_for_its_retry() {
+    let details = |refusals: Vec<Option<Refusal>>| -> Vec<String> {
+        group_results(vec![false; refusals.len()], "log\n", refusals)
+            .into_iter()
+            .map(|result| result.unwrap_err().details)
+            .collect()
+    };
+
+    assert_eq!(details(vec![Some(Refusal::Busy), None]), ["", "log\n"]);
+    assert_eq!(
+        details(vec![Some(Refusal::Busy), Some(Refusal::Busy)]),
+        ["log\n", ""]
+    );
+}
+
+struct PickySource;
+
+impl PackageSource for PickySource {
+    fn kind(&self) -> SourceKind {
+        SourceKind::Winget
+    }
+
+    fn installed(&self) -> crate::Result<Vec<Installed>> {
+        Ok(Vec::new())
+    }
+
+    fn update_command(&self, name: &str) -> Option<std::process::Command> {
+        (name != "Odd&Id").then(|| {
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            command.arg("--list");
+            command
+        })
+    }
+
+    fn uninstall_command(&self, _name: &str) -> Option<std::process::Command> {
+        None
+    }
+}
+
+#[test]
+fn a_batch_that_cannot_share_a_prompt_is_updated_one_by_one() {
+    let sources: Vec<Box<dyn PackageSource>> = vec![Box::new(PickySource)];
+    let targets = vec![
+        sourced("Git.Git", SourceKind::Winget),
+        sourced("Odd&Id", SourceKind::Winget),
+    ];
+
+    let results = execute(&sources, &targets, &[0, 1], &[SourceKind::Winget]);
+
+    assert!(results[0].is_ok());
+    assert!(results[1].is_err());
+}
+
+#[test]
+fn an_uninstalled_package_leaves_no_approval_or_running_program_behind() {
+    let mut approvals = vec![
+        blocked("gone", SourceKind::Npm),
+        blocked("gone", SourceKind::Pnpm),
+    ];
+    let mut in_use = vec![InUse {
+        target: target("gone"),
+        programs: vec!["gone".to_string()],
+    }];
+
+    forget(
+        &mut approvals,
+        &mut in_use,
+        &RemoveTarget {
+            name: "gone".to_string(),
+            source: SourceKind::Npm,
+        },
+    );
+
+    assert_eq!(approvals, [blocked("gone", SourceKind::Pnpm)]);
+    assert_eq!(in_use, []);
 }

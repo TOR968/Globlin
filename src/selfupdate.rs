@@ -273,7 +273,9 @@ fn install_bundle(archive: &[u8]) -> Result<()> {
     }
     let staged = unpacked_bundle(&staging)?;
     let swapped = swap(&bundle, &staged);
-    fs::remove_dir_all(&staging).ok();
+    if should_discard_staged(&bundle) {
+        fs::remove_dir_all(&staging).ok();
+    }
     swapped
 }
 

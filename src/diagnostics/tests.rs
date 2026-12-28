@@ -175,3 +175,13 @@ fn calendar_dates_survive_leap_days_and_century_rules() {
     assert_eq!(civil_date(47_540), (2100, 2, 28));
     assert_eq!(civil_date(47_541), (2100, 3, 1));
 }
+
+#[test]
+fn a_secret_key_is_redacted_whatever_its_case() {
+    let cleaned = redacted("< authorization: Bearer abc\n_AUTHTOKEN=abc\n");
+
+    assert_eq!(
+        cleaned,
+        "< authorization:<redacted>\n_AUTHTOKEN=<redacted>\n"
+    );
+}

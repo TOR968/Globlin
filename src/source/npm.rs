@@ -72,7 +72,9 @@ impl PackageSource for Npm {
         Ok(parse_listing(&output.stdout)?
             .into_iter()
             .map(|installed| {
-                let external = origins.is_external(&installed.name);
+                let external = origins
+                    .as_ref()
+                    .is_none_or(|origins| origins.is_external(&installed.name));
                 installed.with_external(external)
             })
             .collect())
@@ -120,17 +122,15 @@ impl PackageSource for Npm {
 }
 
 impl Npm {
-    fn origins(&self) -> Origins {
-        let root = self.answer(&["root", "-g"]).map(PathBuf::from);
-        let registries = self.answer(&["config", "ls", "--json"]);
-        let lock = root
-            .as_deref()
-            .and_then(|root| std::fs::read_to_string(root.join(LOCKFILE)).ok());
-        Origins {
-            root,
-            registries: registries.as_deref().map_or_default(parse_registries),
+    fn origins(&self) -> Option<Origins> {
+        let root = PathBuf::from(self.answer(&["root", "-g"])?);
+        let registries = self.answer(&["config", "ls", "--json"])?;
+        let lock = std::fs::read_to_string(root.join(LOCKFILE)).ok();
+        Some(Origins {
+            root: Some(root),
+            registries: parse_registries(&registries),
             lock: lock.as_deref().and_then(parse_lock).unwrap_or_default(),
-        }
+        })
     }
 
     fn answer(&self, arguments: &[&str]) -> Option<String> {

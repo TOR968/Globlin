@@ -371,7 +371,11 @@ fn close_script(location: &str) -> String {
 fn machine_wide_msis(details: &str) -> Vec<String> {
     let mut found = Vec::new();
     let (mut id, mut msi, mut machine) = (None, false, false);
-    for line in details.lines().map(str::trim) {
+    for line in details
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .map(str::trim)
+    {
         if let Some(next) = listed_id(line) {
             (id, msi, machine) = (Some(next), false, false);
             continue;
@@ -446,7 +450,16 @@ fn uninstaller_folder(reply: &str, system: &str) -> Option<String> {
     let program = if let Some(quoted) = command.strip_prefix('"') {
         quoted.split('"').next()?
     } else {
-        let end = command.to_ascii_lowercase().find(PROGRAM_END)? + PROGRAM_END.len();
+        let end = command
+            .to_ascii_lowercase()
+            .match_indices(PROGRAM_END)
+            .map(|(at, _)| at + PROGRAM_END.len())
+            .find(|end| {
+                command[*end..]
+                    .chars()
+                    .next()
+                    .is_none_or(char::is_whitespace)
+            })?;
         &command[..end]
     };
     let folder = &program[..=program.rfind('\\')?];

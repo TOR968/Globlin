@@ -68,7 +68,7 @@ fn civil_date(days: u64) -> (u64, u64, u64) {
     (year, month, day)
 }
 
-const SECRET_KEYS: [&str; 4] = ["_authToken=", "_auth=", "_password=", "Authorization:"];
+const SECRET_KEYS: [&str; 4] = ["_authtoken=", "_auth=", "_password=", "authorization:"];
 const SECRET_PREFIXES: [&str; 3] = ["npm_", "ghp_", "github_pat_"];
 const SECRET_MIN_LENGTH: usize = 30;
 const REDACTED: &str = "<redacted>";
@@ -88,9 +88,10 @@ fn redacted(report: &str) -> String {
 }
 
 fn redact_line(line: &str) -> String {
+    let folded = line.to_ascii_lowercase();
     if let Some((key, at)) = SECRET_KEYS
         .iter()
-        .filter_map(|key| line.find(key).map(|at| (key, at)))
+        .filter_map(|key| folded.find(key).map(|at| (key, at)))
         .min_by_key(|(_, at)| *at)
     {
         return format!("{}{REDACTED}", &line[..at + key.len()]);
