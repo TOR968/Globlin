@@ -550,6 +550,29 @@ fn an_elevated_run_never_carries_a_double_quote_the_inner_shell_would_strip() {
 }
 
 #[test]
+fn an_id_with_a_plus_sign_is_upgraded_with_the_rest_of_the_batch() {
+    let script = script(
+        &elevating_winget()
+            .elevated_upgrade(
+                &[
+                    "Microsoft.VCRedist.2013.x64",
+                    "Microsoft.VCRedist.2015+.x64",
+                ],
+                &[],
+                CODES,
+            )
+            .unwrap(),
+    );
+
+    assert!(
+        script.contains(
+            "foreach ($id in ''Microsoft.VCRedist.2013.x64'', ''Microsoft.VCRedist.2015+.x64'')"
+        ),
+        "{script}"
+    );
+}
+
+#[test]
 fn an_id_that_could_break_out_of_the_elevated_script_builds_no_command() {
     let winget = elevating_winget();
 
