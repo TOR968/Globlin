@@ -7,6 +7,18 @@ Commits](https://www.conventionalcommits.org/en/v1.0.0/), so the commit message 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.36](https://github.com/TOR968/Globlin/compare/v0.4.35...v0.4.36) - 2026-12-28
+
+### Fixed
+
+- keep updates, settings and private npm names safe when a command fails
+- update winget packages whose id contains a plus sign
+
+### Other
+
+- Merge pull request #185 from TOR968/fix/review-findings
+- Merge pull request #184 from TOR968/fix/winget-plus-ids
+
 ## [0.4.35](https://github.com/TOR968/Globlin/compare/v0.4.34...v0.4.35) - 2026-12-25
 
 ### Other
