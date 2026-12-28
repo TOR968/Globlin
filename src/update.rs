@@ -4,8 +4,8 @@ use std::time::Duration;
 use crate::config::Config;
 use crate::diagnostics;
 use crate::model::{
-    Blocked, BlockedScript, InUse, Installed, Package, Refusal, RowState, SourceKind, Status,
-    UpdateTarget,
+    Blocked, BlockedScript, InUse, Installed, Package, Refusal, RemoveTarget, RowState, SourceKind,
+    Status, UpdateTarget,
 };
 use crate::source::{self, PackageSource};
 
@@ -269,6 +269,11 @@ pub fn settle_in_use(in_use: &mut Vec<InUse>, outcome: &Outcome) {
     in_use.extend(outcome.in_use.iter().cloned());
 }
 
+pub fn forget(approvals: &mut Vec<Blocked>, in_use: &mut Vec<InUse>, removed: &RemoveTarget) {
+    approvals.retain(|entry| !entry.target.is(&removed.name, removed.source));
+    in_use.retain(|entry| !entry.target.is(&removed.name, removed.source));
+}
+
 pub fn toast(outcome: &Outcome) -> Option<(&'static str, String)> {
     if !outcome.failed.is_empty() {
         return Some((
@@ -397,16 +402,15 @@ fn apply_together(
 ) -> Vec<Result<(), Failure>> {
     let first = &group[0];
     let names: Vec<&str> = group.iter().map(|target| target.name.as_str()).collect();
-    let ran = source::source_for(sources, &first.name, first.source).and_then(|source| {
-        let output = source::run_change(
-            source.update_together(&names),
-            &names.join(", "),
-            first.source,
-        )?;
-        Ok((source, output))
-    });
-    let (source, output) = match ran {
-        Ok(ran) => ran,
+    let source = match source::source_for(sources, &first.name, first.source) {
+        Ok(source) => source,
+        Err(details) => return fail_group(group, details),
+    };
+    let Some(command) = source.update_together(&names) else {
+        return group.iter().map(|target| apply(sources, target)).collect();
+    };
+    let output = match source::run_change(Some(command), &names.join(", "), first.source) {
+        Ok(output) => output,
         Err(details) => return fail_group(group, details),
     };
 
@@ -430,29 +434,41 @@ fn apply_together(
     );
     group_results(
         changed_versions(group, installed.as_deref(), output.status.success()),
-        details,
+        &details,
         refusals,
     )
 }
 
 fn group_results(
     changed: Vec<bool>,
-    details: String,
+    details: &str,
     refusals: Vec<Option<Refusal>>,
 ) -> Vec<Result<(), Failure>> {
-    let mut details = Some(details);
+    let failed: Vec<usize> = (0..changed.len())
+        .filter(|index| !changed[*index])
+        .collect();
+    let logged = failed
+        .iter()
+        .find(|index| refusals[**index] != Some(Refusal::Busy))
+        .or(failed.first())
+        .copied();
     changed
         .into_iter()
         .zip(refusals)
-        .map(|(changed, refusal)| {
+        .enumerate()
+        .map(|(index, (changed, refusal))| {
             if changed {
-                Ok(())
-            } else {
-                Err(Failure {
-                    refusal,
-                    ..Failure::from(details.take().unwrap_or_default())
-                })
+                return Ok(());
             }
+            let details = if logged == Some(index) {
+                details.to_string()
+            } else {
+                String::new()
+            };
+            Err(Failure {
+                refusal,
+                ..Failure::from(details)
+            })
         })
         .collect()
 }

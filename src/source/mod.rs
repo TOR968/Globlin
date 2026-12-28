@@ -290,6 +290,7 @@ pub(crate) fn names_another_origin(spec: &str) -> bool {
 
 pub(crate) fn plain_name(name: &str) -> Option<&str> {
     let plain = !name.is_empty()
+        && !name.starts_with('-')
         && name
             .chars()
             .all(|glyph| glyph.is_ascii_alphanumeric() || matches!(glyph, '.' | '_' | '-' | '+'));

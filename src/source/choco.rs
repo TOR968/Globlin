@@ -67,14 +67,6 @@ impl Choco {
             })
             .map(|output| stdout_text(&output))
     }
-
-    fn list_arguments(&self) -> Vec<&'static str> {
-        if major_version(&self.run(&["--version"])).unwrap_or(LOCAL_ONLY_UNTIL) < LOCAL_ONLY_UNTIL {
-            vec!["list", "-r", "--local-only"]
-        } else {
-            vec!["list", "-r"]
-        }
-    }
 }
 
 impl PackageSource for Choco {
@@ -83,7 +75,8 @@ impl PackageSource for Choco {
     }
 
     fn installed(&self) -> Result<Vec<Installed>> {
-        let listing = run_listing(hidden_command(&self.command).args(self.list_arguments()))?;
+        let arguments = list_arguments(&self.run(&["--version"]))?;
+        let listing = run_listing(hidden_command(&self.command).args(arguments))?;
         let outdated = self.outdated_report();
         listed(
             merge(&stdout_text(&listing), outdated.as_deref()),
@@ -106,6 +99,15 @@ impl PackageSource for Choco {
     fn uninstall_command(&self, name: &str) -> Option<Command> {
         self.elevated("uninstall", &[name])
     }
+}
+
+fn list_arguments(version: &str) -> Result<&'static [&'static str]> {
+    let major = major_version(version).ok_or("choco --version did not report a version")?;
+    Ok(if major < LOCAL_ONLY_UNTIL {
+        &["list", "-r", "--local-only"]
+    } else {
+        &["list", "-r"]
+    })
 }
 
 fn major_version(raw: &str) -> Option<u64> {

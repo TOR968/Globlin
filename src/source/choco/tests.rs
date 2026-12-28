@@ -195,3 +195,13 @@ fn one_bad_name_in_the_group_builds_no_command_at_all() {
         .is_none());
     assert!(choco(Some("powershell")).update_together(&[]).is_none());
 }
+
+#[test]
+fn an_unreadable_choco_version_is_an_error_not_a_listing_of_the_remote_feed() {
+    assert_eq!(
+        list_arguments("1.4.0\n").unwrap(),
+        ["list", "-r", "--local-only"]
+    );
+    assert_eq!(list_arguments("2.3.0\n").unwrap(), ["list", "-r"]);
+    assert!(list_arguments("").is_err());
+}

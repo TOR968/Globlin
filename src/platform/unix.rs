@@ -1,14 +1,15 @@
+use std::ffi::OsStr;
 use std::fs::{File, TryLockError};
-use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use crate::process;
 
 const LOCK_FILE: &str = "globlin.lock";
 const PATH_MARKER: &str = "__GLOBLIN_PATH__";
 const LOGIN_SHELL_TIMEOUT: Duration = Duration::from_secs(5);
-const LOGIN_SHELL_POLL: Duration = Duration::from_millis(20);
 
 static INSTANCE_LOCK: OnceLock<File> = OnceLock::new();
 
@@ -40,27 +41,17 @@ pub fn claim_instance_lock(dir: &Path) -> bool {
 }
 
 fn login_path(default_shell: &str) -> Option<String> {
-    let shell = std::env::var_os("SHELL").unwrap_or_else(|| default_shell.into());
+    path_from(&std::env::var_os("SHELL").unwrap_or_else(|| default_shell.into()))
+}
+
+fn path_from(shell: &OsStr) -> Option<String> {
     let script = format!("printf '\\n{PATH_MARKER}%s{PATH_MARKER}\\n' \"$PATH\"");
-    let mut child = Command::new(shell)
-        .args(["-i", "-l", "-c", &script])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let deadline = Instant::now() + LOGIN_SHELL_TIMEOUT;
-    while child.try_wait().ok()?.is_none() {
-        if Instant::now() > deadline {
-            child.kill().ok();
-            child.wait().ok();
-            return None;
-        }
-        std::thread::sleep(LOGIN_SHELL_POLL);
-    }
-    let mut output = String::new();
-    child.stdout.take()?.read_to_string(&mut output).ok()?;
-    extract_path(&output)
+    let output = process::output_within(
+        Command::new(shell).args(["-i", "-l", "-c", &script]),
+        LOGIN_SHELL_TIMEOUT,
+    )
+    .ok()?;
+    extract_path(&String::from_utf8_lossy(&output.stdout))
 }
 
 fn extract_path(output: &str) -> Option<String> {

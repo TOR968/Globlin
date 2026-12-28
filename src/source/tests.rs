@@ -381,3 +381,12 @@ fn a_package_manager_never_runs_in_the_directory_globlin_was_started_from() {
         Some(crate::platform::data_dir().as_path())
     );
 }
+
+#[test]
+fn a_name_that_reads_as_a_flag_is_not_a_plain_name() {
+    assert_eq!(plain_name("--all"), None);
+    assert_eq!(
+        plain_name("Notepad++.Notepad++"),
+        Some("Notepad++.Notepad++")
+    );
+}

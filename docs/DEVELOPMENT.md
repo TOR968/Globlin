@@ -108,7 +108,8 @@ gets an **Update** button. For npm, a package is external when the registry npm 
 — its `@scope:registry`, else `registry`, both read from one `npm config ls --json` — is not
 registry.npmjs.org or one of its public mirrors (registry.npmmirror.com, registry.yarnpkg.com): Globlin
 compares against public npm, and a private registry that also proxies npmjs would otherwise install a
-public package squatting the private name. So is a folder whose `package.json` names another package (an
+public package squatting the private name. When `npm root -g` or `npm config ls --json` fails, every npm
+package is external for that check, because a private one can no longer be told apart. So is a folder whose `package.json` names another package (an
 `npm i -g tool@npm:other` alias), and a symlink (`npm link`, `npm i -g ./dir`). npm 7 and later write
 no hidden lockfile for `-g` and no `_resolved` into `package.json`, so a global installed from a git URL
 or a tarball cannot be told apart from a registry one; npm 12 refuses those installs by default
@@ -120,9 +121,9 @@ Before this, a public package squatting the name of a private or linked tool at 
 as an update, and one click installed it and ran its install scripts. Package names are also
 percent-encoded into every registry URL, so a name cannot change the request's path or query, and the
 PowerShell Gallery source refuses to build a command for a module name with anything but letters,
-digits, `.`, `_` and `-`. `diagnostics::record_failures` runs a failed command's output through
+digits, `.`, `_`, `-` and `+`, or one that starts with `-`. `diagnostics::record_failures` runs a failed command's output through
 `redacted` before it reaches `last-run.log`: the rest of a line after `_authToken=`, `_auth=`,
-`_password=` or `Authorization:` and any `npm_…`, `ghp_…` or `github_pat_…` token of 30+ characters
+`_password=` or `Authorization:` (in any case) and any `npm_…`, `ghp_…` or `github_pat_…` token of 30+ characters
 become `<redacted>`, because a verbose package manager can echo its credentials into stderr.
 
 **Why each remote endpoint is the one it is.** Every choice here is the smallest reply that still names
@@ -199,7 +200,9 @@ rest, and the elevation is left to Windows' own prompt:
   `installed()` unelevated and `update::changed_versions` counts a package as updated when its version
   is no longer the target's `from`; only if that listing fails does the run's exit code decide for the
   whole group. The run's log goes onto the first failed package only, so it is written once. One bad
-  name makes `update_together` return `None` and fails the group rather than silently dropping a package.
+  name makes `update_together` return `None`; `apply_together` then updates the batch one package at a
+  time, so only the bad name fails, at the cost of a prompt per package. A log goes to a failure that is
+  recorded now, not to a `Busy` one still waiting for its retry.
   The 30-minute `CHANGE_LIMIT` covers the whole group, and on expiry only the unelevated PowerShell is
   stopped — an unelevated parent cannot kill the elevated choco it started.
 - **`winget_one_prompt` does the same for winget**, through the same `update::jobs` fold
@@ -215,8 +218,8 @@ rest, and the elevation is left to Windows' own prompt:
   they differ. `Start-Process` joins `-ArgumentList` with spaces and the inner PowerShell re-parses that
   as a command line, which strips double quotes, so the inner script uses single quotes only (a test
   pins that). Every id must pass `plain_name` (which allows `+`, because
-  `Microsoft.VCRedist.2015+.x64` and `Notepad++.Notepad++` carry one), so an `ARP\…\{GUID}` id fails the group rather than being
-  pasted into a script. Results are read back by version, as for choco; a member counts as moved only
+  `Microsoft.VCRedist.2015+.x64` and `Notepad++.Notepad++` carry one), so an `ARP\…\{GUID}` id is never
+  pasted into a script: the batch falls back to one plain `winget upgrade` per package. Results are read back by version, as for choco; a member counts as moved only
   when no listed row with its id still carries the old version, because winget can list two installs
   under one id (ClickUp's Store build beside its desktop build) and the untouched one would otherwise
   read as an update. A member whose version did not move takes its own refusal (below), through
@@ -387,8 +390,8 @@ Claude Code updates its marketplace plugins itself.
   `npx --yes skills remove <name> -g -y`; Globlin never edits the lock file or a skill folder. `npx` is
   looked for beside a configured `npm_cmd` first, then on `PATH`. Without it the skills are still listed
   but read `Unknown`, and an update or removal fails with "skills has no command for this" — hiding the button
-  would need window changes for a machine that has skills.sh but no Node. Names must pass `plain_name`
-  and must not start with `-`, because `plain_name` alone accepts `--all`.
+  would need window changes for a machine that has skills.sh but no Node. Names must pass `plain_name`,
+  which also refuses a leading `-`, so a skill cannot be called `--all`.
 - **The CLI is not pinned.** `npx --yes skills` runs the newest release, as a user typing the command
   would; the CLI changes often (1.5.19 and 1.7.4 were both current within weeks), and a pinned copy would
   drift from the lock format it writes.
@@ -996,7 +999,8 @@ Things about the environment the code has to work around, all verified rather th
 - **`choco list` changed meaning between v1 and v2.** In Chocolatey 1.x, `choco list -r` lists the
   *remote* community feed — thousands of packages — and the local set needs `--local-only`; in 2.x that
   flag is gone and `choco list -r` is local. Guessing wrong is not a small error, so the source reads
-  `choco --version` first and picks the argument list from the major version. `choco outdated -r` is
+  `choco --version` first and picks the argument list from the major version; when no version can be read,
+  choco is skipped for that check. `choco outdated -r` is
   stable across both and supplies the upgrades, merged onto the listing by name. It prints only the
   outdated packages, so choco is `SelfResolved`: a report that fails or times out leaves every package
   `Unknown` instead of reading as an up-to-date machine.
@@ -1220,7 +1224,8 @@ the path as an argument so all of that is unit-testable; `managed_by` is the thi
 
 **The config would otherwise be destroyed on every upgrade.** Globlin is portable: `config::candidate_paths`
 tries `globlin.json` next to the exe first, for both reading and writing, and falls back to
-`%LOCALAPPDATA%\globlin\`. A winget package directory is user-writable, so the config would land inside it
+`%LOCALAPPDATA%\globlin\`. A save that cannot replace an existing file is an error, not a fallback, because
+the next start would read the old file. A winget package directory is user-writable, so the config would land inside it
 — and `winget upgrade` deletes that directory and lays down a new one. The ignore list, `auto_update` and
 `last_notified` would silently reset on every upgrade. `exe_dir` therefore returns `None` when the install
 is winget-managed, which drops the first candidate and leaves `%LOCALAPPDATA%` as the only home.

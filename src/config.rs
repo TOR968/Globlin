@@ -123,17 +123,7 @@ impl Config {
 
     pub fn save(&self) -> Result<()> {
         let body = serde_json::to_string_pretty(self)?;
-        let mut last_error = None;
-        for path in candidate_paths() {
-            match replace_atomically(&path, &body) {
-                Ok(()) => return Ok(()),
-                Err(error) => last_error = Some(error),
-            }
-        }
-        Err(match last_error {
-            Some(error) => Box::new(error) as crate::Error,
-            None => "no writable location for the config file".into(),
-        })
+        save_to(&candidate_paths(), &body)
     }
 
     pub fn interval(&self) -> Duration {
@@ -261,6 +251,21 @@ fn quarantine(path: &PathBuf, error: &str) -> String {
             path.display()
         ),
     }
+}
+
+fn save_to(paths: &[PathBuf], body: &str) -> Result<()> {
+    let mut last_error = None;
+    for path in paths {
+        match replace_atomically(path, body) {
+            Ok(()) => return Ok(()),
+            Err(error) if path.is_file() => return Err(error.into()),
+            Err(error) => last_error = Some(error),
+        }
+    }
+    Err(match last_error {
+        Some(error) => Box::new(error) as crate::Error,
+        None => "no writable location for the config file".into(),
+    })
 }
 
 fn replace_atomically(path: &Path, body: &str) -> std::io::Result<()> {

@@ -64,7 +64,7 @@ impl Skills {
     }
 
     fn cli(&self, verb: &str, name: &str) -> Option<Command> {
-        let name = safe_name(name)?;
+        let name = plain_name(name)?;
         let mut command = hidden_command(self.npx.as_ref()?);
         command.args(["--yes", CLI, verb, name, "-g", "-y"]);
         Some(command)
@@ -87,7 +87,7 @@ impl Skills {
             .iter()
             .map(|entry| entry.name.as_str())
             .filter(|name| !self.ignored.iter().any(|ignored| ignored == name))
-            .filter_map(safe_name)
+            .filter_map(plain_name)
             .map(str::to_string)
             .collect()
     }
@@ -118,10 +118,6 @@ impl PackageSource for Skills {
     fn uninstall_command(&self, name: &str) -> Option<Command> {
         self.cli("remove", name)
     }
-}
-
-fn safe_name(name: &str) -> Option<&str> {
-    plain_name(name).filter(|name| !name.starts_with('-'))
 }
 
 fn npx_beside(npm_cmd: Option<&Path>) -> Option<PathBuf> {

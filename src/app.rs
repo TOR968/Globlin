@@ -679,6 +679,7 @@ impl App {
         self.activity = None;
         let name = format!("{}{}", target.name, target.source.suffix());
         if ok {
+            update::forget(&mut self.approvals, &mut self.in_use, target);
             platform::notify("Globlin — removed", &name).ok();
         } else {
             platform::notify(

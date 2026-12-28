@@ -503,3 +503,24 @@ fn a_refused_npm_override_is_an_error_and_never_falls_back_to_the_npm_on_path() 
 
     assert!(error.contains("was refused"), "{error}");
 }
+
+#[cfg(unix)]
+#[test]
+fn an_npm_whose_config_cannot_be_read_leaves_every_package_external_not_public() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join("globlin-npm-without-config");
+    std::fs::create_dir_all(&dir).unwrap();
+    let command = dir.join("npm");
+    std::fs::write(
+        &command,
+        "#!/bin/sh\ncase $1 in\nls) echo '{\"dependencies\":{\"tool\":{\"version\":\"1.0.0\"}}}' ;;\nroot) echo /nowhere ;;\n*) exit 1 ;;\nesac\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&command, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let installed = Npm { command }.installed().unwrap();
+
+    assert_eq!(installed.len(), 1);
+    assert!(installed[0].external);
+}

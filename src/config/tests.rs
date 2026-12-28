@@ -199,3 +199,19 @@ fn ignored_in_strips_the_source_prefix_and_keeps_bare_entries() {
         ["prettier", "pnpm:eslint", "tsc"]
     );
 }
+
+#[test]
+fn a_config_file_that_cannot_be_replaced_is_an_error_not_a_save_somewhere_it_is_never_read() {
+    let dir = std::env::temp_dir().join("globlin-shadowed-config");
+    std::fs::remove_dir_all(&dir).ok();
+    std::fs::create_dir_all(dir.join("globlin.json.tmp")).unwrap();
+    let live = dir.join("globlin.json");
+    let fallback = dir.join("fallback.json");
+    std::fs::write(&live, "{}").unwrap();
+
+    assert!(save_to(&[live, fallback.clone()], "{}").is_err());
+    assert!(!fallback.exists());
+
+    save_to(&[dir.join("missing/globlin.json"), fallback.clone()], "{}").unwrap();
+    assert!(fallback.exists());
+}
