@@ -308,7 +308,7 @@ impl PackageSource for Present {
         Ok(Vec::new())
     }
 
-    fn update_command(&self, _name: &str) -> Option<Command> {
+    fn update_command(&self, _name: &str, _version: &str) -> Option<Command> {
         None
     }
 

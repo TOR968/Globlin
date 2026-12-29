@@ -2,8 +2,8 @@ use super::*;
 use crate::config::Sources;
 use crate::model::SourceKind;
 
-fn target(name: &str) -> RemoveTarget {
-    RemoveTarget {
+fn target(name: &str) -> PackageRef {
+    PackageRef {
         name: name.to_string(),
         source: SourceKind::Npm,
     }
@@ -72,7 +72,7 @@ fn a_source_that_cannot_be_started_fails_instead_of_reporting_success() {
 }
 
 struct DirectRemover {
-    outcome: fn() -> crate::Result<()>,
+    outcome: fn() -> std::result::Result<(), String>,
 }
 
 impl PackageSource for DirectRemover {
@@ -84,21 +84,17 @@ impl PackageSource for DirectRemover {
         Ok(Vec::new())
     }
 
-    fn update_command(&self, _name: &str) -> Option<std::process::Command> {
+    fn update_command(&self, _name: &str, _version: &str) -> Option<std::process::Command> {
         None
     }
 
-    fn uninstall_command(&self, _name: &str) -> Option<std::process::Command> {
-        None
-    }
-
-    fn remove_directly(&self, _name: &str) -> Option<crate::Result<()>> {
-        Some((self.outcome)())
+    fn remove(&self, _name: &str) -> std::result::Result<(), String> {
+        (self.outcome)()
     }
 }
 
-fn go_target() -> RemoveTarget {
-    RemoveTarget {
+fn go_target() -> PackageRef {
+    PackageRef {
         name: "golang.org/x/tools/gopls".to_string(),
         source: SourceKind::Go,
     }
@@ -112,16 +108,16 @@ fn a_source_that_removes_the_package_itself_needs_no_uninstall_command() {
 }
 
 #[test]
-fn a_direct_removal_that_fails_reports_the_source_and_the_reason() {
+fn a_direct_removal_that_fails_hands_its_report_on() {
     let sources: Vec<Box<dyn PackageSource>> = vec![Box::new(DirectRemover {
-        outcome: || Err("access denied".into()),
+        outcome: || Err("access denied\n".to_string()),
     })];
 
     let report = remove_from(&sources, &go_target()).unwrap_err();
 
     assert_eq!(
         report,
-        "removing golang.org/x/tools/gopls via go failed: access denied
+        "access denied
 "
     );
 }

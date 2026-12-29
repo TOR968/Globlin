@@ -45,14 +45,14 @@ fn arguments(command: &std::process::Command) -> Vec<String> {
 }
 
 #[test]
-fn the_yarn_update_command_adds_the_latest_globally() {
+fn the_yarn_update_command_adds_the_target_version_globally() {
     let yarn = Yarn {
         command: PathBuf::from("yarn"),
     };
 
     assert_eq!(
-        arguments(&yarn.update_command("eslint").unwrap()),
-        vec!["global", "add", "eslint@latest"]
+        arguments(&yarn.update_command("eslint", "2.0.0").unwrap()),
+        vec!["global", "add", "eslint@2.0.0"]
     );
 }
 

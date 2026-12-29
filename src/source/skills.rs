@@ -111,7 +111,7 @@ impl PackageSource for Skills {
         Ok(with_previous(&before, resolve(&entries, run.as_ref())))
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, _version: &str) -> Option<Command> {
         self.cli("update", name)
     }
 

@@ -56,7 +56,7 @@ fn the_scoop_update_command_updates_the_named_app() {
     };
 
     assert_eq!(
-        arguments(&scoop.update_command("bun").unwrap()),
+        arguments(&scoop.update_command("bun", "2.0.0").unwrap()),
         vec!["update", "bun"]
     );
 }

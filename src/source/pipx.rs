@@ -30,7 +30,7 @@ impl PackageSource for Pipx {
         listed(parse_listing(&stdout_text(&output)), "pipx list", &output)
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, _version: &str) -> Option<Command> {
         let mut command = hidden_command(&self.command);
         command.args(["upgrade", name]);
         Some(command)

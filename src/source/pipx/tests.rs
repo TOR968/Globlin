@@ -52,7 +52,7 @@ fn the_pipx_update_command_upgrades_the_named_tool() {
     };
 
     assert_eq!(
-        arguments(&pipx.update_command("black").unwrap()),
+        arguments(&pipx.update_command("black", "2.0.0").unwrap()),
         vec!["upgrade", "black"]
     );
 }

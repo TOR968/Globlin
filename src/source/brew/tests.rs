@@ -130,7 +130,7 @@ fn updating_upgrades_the_named_formula_or_cask() {
     let brew = Brew {
         command: PathBuf::from("brew"),
     };
-    let command = brew.update_command("wget").unwrap();
+    let command = brew.update_command("wget", "2.0.0").unwrap();
 
     assert_eq!(arguments(&command), ["upgrade", "wget"]);
 }

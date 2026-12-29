@@ -43,11 +43,7 @@ impl PackageSource for Bun {
         Ok(node_modules_listing(root, SourceKind::Bun))
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
-        self.update_to(name, "latest")
-    }
-
-    fn update_to(&self, name: &str, version: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, version: &str) -> Option<Command> {
         let mut command = hidden_command(&self.command);
         command.args(["add", "-g", &pinned_to(name, version)]);
         Some(command)

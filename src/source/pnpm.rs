@@ -35,11 +35,7 @@ impl PackageSource for Pnpm {
         listed(parse_listing(&stdout_text(&output)), "pnpm ls -g", &output)
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
-        self.update_to(name, "latest")
-    }
-
-    fn update_to(&self, name: &str, version: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, version: &str) -> Option<Command> {
         let mut command = hidden_command(&self.command);
         command.args(["add", "-g", &pinned_to(name, version)]);
         Some(command)

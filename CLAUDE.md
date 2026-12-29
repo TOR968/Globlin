@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```sh
 cargo build --release          # target/release/globlin.exe
-cargo test                     # 747 tests (716 run, 31 ignored) on Windows, no network, no side effects
+cargo test                     # 770 tests (739 run, 31 ignored) on Windows, no network, no side effects
 cargo fmt --check              # CI gate
 cargo clippy --all-targets -- -D warnings   # CI gate
 ```
@@ -58,11 +58,18 @@ state and lives inside the closure. Work that can block — a check, an update r
 `Message` variant (`main.rs`). Menu clicks arrive the same way: `tray_icon`'s global handler is
 forwarded into the same queue.
 
-**`Activity` is the concurrency guard; `Queue` is what waits behind it.** `App.activity: Option<Activity>`
+**`Session` decides, `App` performs.** `session.rs` owns the config, the package list, `Activity`, the
+queue, the approvals and the in-use rows. Every click and every worker message is a `Session` method that
+changes that state and returns `Vec<Effect>` (start this work, render, notify, save, ask for approval);
+`App::perform` carries the effects out. A rule about *what happens next* belongs in `Session`, with a test
+in `src/session/tests.rs` that plays the events in order; `App` keeps only the tray, the window, threads
+and timing.
+
+**`Activity` is the concurrency guard; `Queue` is what waits behind it.** `Session.activity: Option<Activity>`
 doubles as (a) the "a job is in flight" lock and (b) what the menu and icon render as busy. It is set on
 the main thread before the worker spawns and cleared only by the worker's terminal message. A
-`start_update`/`start_remove`/`start_self_update`/`start_check` while it is `Some` is never refused: it
-goes onto `App.queue` (`src/queue.rs`), and every terminal handler ends in `run_next`, which drains the
+`Session::update`/`remove`/`update_self`/`check` while it is `Some` is never refused: it
+goes onto `Session.queue` (`src/queue.rs`), and every terminal handler ends in `run_next`, which drains the
 jobs in order, then a waiting self-update, then one re-check. No button in the window or the tray is
 disabled for being busy, except *Check now* during a check (the click would be dropped) — see [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#the-window).
 
@@ -75,8 +82,10 @@ rebuilding a 20-row menu 8×/second is visible. Animation frames must go through
 
 **Menu identity is a string round-trip, and the window speaks the same language.** Rows carry ids like
 `update:npm:@salesforce/cli`, parsed back by `Action::from_key` (`src/tray/menu.rs`). Adding an action
-means adding the id constant, the build site, and the parse arm. `App` then resolves
-`Action::Update { name, source }` against `self.packages` — the id is a key, not a payload. The window
+means adding the id constant, the build site, and the parse arm; an on/off setting is a `config::Switch`
+instead, which carries its id and its `Config` field. `Session` then resolves `Action::Update(PackageRef)`
+against `packages` — the id is a key, not a payload, and `PackageRef` is the only place that writes or
+reads it. The window
 posts those same id strings over IPC (`Message::Ipc`), so there is one action vocabulary, not two;
 `update-many:npm:a|pnpm:b` is the only id the tray menu never builds.
 
@@ -121,13 +130,12 @@ prompt fails instead of exiting 0, and the name must pass `source::plain_name` b
 the script. `choco_one_prompt` and `winget_one_prompt` fold a source's batch into one elevated run
 (`Config::one_prompt_kinds`, `update::jobs`); results are then read back by version, never from the
 elevated process. A winget exit code that is not a broken update — not applicable, cancelled, a running portable
-program, another install in progress — comes back as a `model::Refusal` through `PackageSource::refusal`: the first three
+program, another install in progress — comes back as a `model::Refusal` through `PackageSource::trouble`: the first three
 finish the row `Skipped`, the last is retried once at the end of the batch (`update::drive`). A failure while programs run from the package folder becomes `Refusal::InUse` via `PackageSource::running`, and only the window's per-row **Close & update** (`close-update:`) ever stops them — never a batch. Never add a way to skip or pre-approve the prompt: that is a UAC bypass. On macOS a brew cask with a `pkg`
 artifact is tagged **Touch ID** (`Package.asks_admin`) and relies on the user's Touch ID for `sudo`; a `sudo` with no
 terminal to ask on becomes `Refusal::NeedsPassword`. Globlin never handles the password (no `SUDO_ASKPASS`). Globlin's own row
 (display name `Globlin`) is dropped from the winget listing so the app cannot uninstall itself.
-`PackageSource::uninstall_command` still returns `Option<Command>` because go has none; it removes itself
-through `PackageSource::remove_directly`, which deletes the binary from the Go bin directory. See
+go has no uninstall command, so it overrides `PackageSource::remove`, which deletes the binary from the Go bin directory. See
 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#elevation-winget-and-choco).
 
 **Read path vs write path.** `check.rs` = sources → installed list → registry `dist-tags` →
@@ -139,7 +147,7 @@ that way — a network failure must never render as "everything is fine". The he
 could not be reached at all lands in `Report.skipped` (red icon, one notification) instead of failing
 the whole check. Every child process runs through `process::output_within` with a deadline — a hung
 child would otherwise hold `Activity` forever. An npm update refused with
-`ESTRICTALLOWSCRIPTS` is `Outcome.blocked`, not `failed`; `App.approvals` holds it until the window's
+`ESTRICTALLOWSCRIPTS` is `Outcome.blocked`, not `failed`; `Session.approvals` holds it until the window's
 approval dialog approves (`approve:` id, persisted to the user `.npmrc`) or dismisses (`dismiss:`) it.
 
 **Sources are a trait.** `PackageSource` (`src/source/mod.rs`) = kind + installed list + optional update

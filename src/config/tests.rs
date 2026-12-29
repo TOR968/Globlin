@@ -3,9 +3,12 @@ use super::*;
 #[test]
 fn defaults_ignore_the_self_updating_packages() {
     let config = Config::default();
-    assert!(config.is_ignored("npm", SourceKind::Npm));
-    assert!(config.is_ignored("@anthropic-ai/claude-code", SourceKind::Npm));
-    assert!(!config.is_ignored("prettier", SourceKind::Npm));
+    assert!(config.is_ignored(&PackageRef::new("npm", SourceKind::Npm)));
+    assert!(config.is_ignored(&PackageRef::new(
+        "@anthropic-ai/claude-code",
+        SourceKind::Npm
+    )));
+    assert!(!config.is_ignored(&PackageRef::new("prettier", SourceKind::Npm)));
 }
 
 #[test]
@@ -54,7 +57,7 @@ fn missing_fields_fall_back_to_defaults() {
 #[test]
 fn an_explicit_empty_ignore_list_is_respected() {
     let restored: Config = serde_json::from_str(r#"{"ignore":[]}"#).unwrap();
-    assert!(!restored.is_ignored("npm", SourceKind::Npm));
+    assert!(!restored.is_ignored(&PackageRef::new("npm", SourceKind::Npm)));
 }
 
 #[test]
@@ -69,8 +72,8 @@ fn interval_never_collapses_to_zero() {
 #[test]
 fn ignoring_the_same_package_twice_does_not_duplicate_the_entry() {
     let mut config = Config::default();
-    config.set_ignored("prettier", SourceKind::Npm, true);
-    config.set_ignored("prettier", SourceKind::Npm, true);
+    config.set_ignored(&PackageRef::new("prettier", SourceKind::Npm), true);
+    config.set_ignored(&PackageRef::new("prettier", SourceKind::Npm), true);
 
     assert_eq!(
         config
@@ -80,14 +83,14 @@ fn ignoring_the_same_package_twice_does_not_duplicate_the_entry() {
             .count(),
         1
     );
-    assert!(config.is_ignored("prettier", SourceKind::Npm));
+    assert!(config.is_ignored(&PackageRef::new("prettier", SourceKind::Npm)));
 }
 
 #[test]
 fn un_ignoring_a_package_that_was_never_ignored_changes_nothing() {
     let mut config = Config::default();
     let before = config.ignore.clone();
-    config.set_ignored("prettier", SourceKind::Npm, false);
+    config.set_ignored(&PackageRef::new("prettier", SourceKind::Npm), false);
 
     assert_eq!(config.ignore, before);
 }
@@ -95,10 +98,13 @@ fn un_ignoring_a_package_that_was_never_ignored_changes_nothing() {
 #[test]
 fn un_ignoring_removes_only_the_named_package() {
     let mut config = Config::default();
-    config.set_ignored("npm", SourceKind::Npm, false);
+    config.set_ignored(&PackageRef::new("npm", SourceKind::Npm), false);
 
-    assert!(!config.is_ignored("npm", SourceKind::Npm));
-    assert!(config.is_ignored("@anthropic-ai/claude-code", SourceKind::Npm));
+    assert!(!config.is_ignored(&PackageRef::new("npm", SourceKind::Npm)));
+    assert!(config.is_ignored(&PackageRef::new(
+        "@anthropic-ai/claude-code",
+        SourceKind::Npm
+    )));
 }
 
 #[test]
@@ -155,10 +161,10 @@ fn only_the_sources_whose_one_prompt_switch_is_on_share_a_prompt() {
 #[test]
 fn ignoring_a_package_in_one_source_leaves_the_same_name_in_another_source_alone() {
     let mut config = Config::default();
-    config.set_ignored("prettier", SourceKind::Npm, true);
+    config.set_ignored(&PackageRef::new("prettier", SourceKind::Npm), true);
 
-    assert!(config.is_ignored("prettier", SourceKind::Npm));
-    assert!(!config.is_ignored("prettier", SourceKind::Pnpm));
+    assert!(config.is_ignored(&PackageRef::new("prettier", SourceKind::Npm)));
+    assert!(!config.is_ignored(&PackageRef::new("prettier", SourceKind::Pnpm)));
 }
 
 #[test]
@@ -168,8 +174,8 @@ fn a_bare_legacy_entry_ignores_the_name_in_every_source() {
         ..Default::default()
     };
 
-    assert!(config.is_ignored("prettier", SourceKind::Npm));
-    assert!(config.is_ignored("prettier", SourceKind::Pnpm));
+    assert!(config.is_ignored(&PackageRef::new("prettier", SourceKind::Npm)));
+    assert!(config.is_ignored(&PackageRef::new("prettier", SourceKind::Pnpm)));
 }
 
 #[test]
@@ -178,7 +184,7 @@ fn un_ignoring_removes_both_the_bare_and_the_scoped_entry() {
         ignore: vec!["prettier".to_string(), "npm:prettier".to_string()],
         ..Default::default()
     };
-    config.set_ignored("prettier", SourceKind::Npm, false);
+    config.set_ignored(&PackageRef::new("prettier", SourceKind::Npm), false);
 
     assert_eq!(config.ignore, [] as [String; 0]);
 }
@@ -214,4 +220,21 @@ fn a_config_file_that_cannot_be_replaced_is_an_error_not_a_save_somewhere_it_is_
 
     save_to(&[dir.join("missing/globlin.json"), fallback.clone()], "{}").unwrap();
     assert!(fallback.exists());
+}
+
+#[test]
+fn every_switch_flips_its_own_setting_and_no_other() {
+    for switch in SWITCHES {
+        let before = Config::default();
+        let mut after = Config::default();
+        after.flip(switch);
+
+        let changed: Vec<Switch> = SWITCHES
+            .into_iter()
+            .filter(|each| before.is_on(*each) != after.is_on(*each))
+            .collect();
+
+        assert_eq!(changed, [switch]);
+        assert_eq!(Switch::from_id(switch.id()), Some(switch));
+    }
 }

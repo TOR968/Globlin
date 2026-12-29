@@ -5,7 +5,8 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use super::{
-    find_on_path, hidden_command, listed, not_on_path, run_listing, stdout_text, PackageSource,
+    find_on_path, hidden_command, listed, not_on_path, resolved, run_listing, stdout_text,
+    PackageSource,
 };
 use crate::model::{Installed, SourceKind};
 use crate::platform;
@@ -77,14 +78,17 @@ impl PackageSource for Gem {
         let listing = run_listing(hidden_command(&self.command).args(["list", "--local"]))?;
         let outdated = self.run(&["outdated"]);
         let installed = listed(
-            merge(&stdout_text(&listing), outdated.as_deref()),
+            resolved(
+                parse_listing(&stdout_text(&listing)),
+                outdated.as_deref().map(parse_outdated),
+            ),
             "gem list --local",
             &listing,
         )?;
         Ok(self.within_reach(installed))
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, _version: &str) -> Option<Command> {
         let mut command = hidden_command(&self.command);
         command.args(["update", name]);
         if self.installs_for_the_user() {
@@ -98,22 +102,6 @@ impl PackageSource for Gem {
         command.args(["uninstall", name, "--all", "--executables"]);
         Some(command)
     }
-}
-
-fn merge(listing: &str, outdated: Option<&str>) -> Vec<Installed> {
-    let upgrades = outdated.map(parse_outdated);
-    parse_listing(listing)
-        .into_iter()
-        .map(|installed| {
-            let resolved = upgrades.as_ref().map(|upgrades| {
-                upgrades
-                    .get(&installed.name)
-                    .cloned()
-                    .unwrap_or_else(|| installed.version.clone())
-            });
-            installed.with_available(resolved)
-        })
-        .collect()
 }
 
 fn specifications(homes: &[PathBuf]) -> HashSet<String> {

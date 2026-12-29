@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use super::{
-    find_on_path, hidden_command, listed, not_on_path, run_listing, stdout_text, PackageSource,
+    find_on_path, hidden_command, listed, not_on_path, resolved, run_listing, stdout_text,
+    PackageSource,
 };
 use crate::model::{Installed, SourceKind};
 use crate::Result;
@@ -37,13 +38,16 @@ impl PackageSource for Uv {
         let listing = run_listing(hidden_command(&self.command).args(["tool", "list"]))?;
         let outdated = self.run(&["tool", "list", "--outdated"]);
         listed(
-            merge(&stdout_text(&listing), outdated.as_deref()),
+            resolved(
+                parse_listing(&stdout_text(&listing)),
+                outdated.as_deref().map(parse_upgrades),
+            ),
             "uv tool list",
             &listing,
         )
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, _version: &str) -> Option<Command> {
         let mut command = hidden_command(&self.command);
         command.args(["tool", "upgrade", name]);
         Some(command)
@@ -54,22 +58,6 @@ impl PackageSource for Uv {
         command.args(["tool", "uninstall", name]);
         Some(command)
     }
-}
-
-fn merge(listing: &str, outdated: Option<&str>) -> Vec<Installed> {
-    let upgrades = outdated.map(parse_upgrades);
-    parse_listing(listing)
-        .into_iter()
-        .map(|installed| {
-            let resolved = upgrades.as_ref().map(|upgrades| {
-                upgrades
-                    .get(&installed.name)
-                    .cloned()
-                    .unwrap_or_else(|| installed.version.clone())
-            });
-            installed.with_available(resolved)
-        })
-        .collect()
 }
 
 fn parse_listing(stdout: &str) -> Vec<Installed> {

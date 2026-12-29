@@ -34,7 +34,7 @@ impl PackageSource for Cargo {
         )
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, _version: &str) -> Option<Command> {
         let mut command = hidden_command(&self.command);
         command.args(["install", name]);
         Some(command)

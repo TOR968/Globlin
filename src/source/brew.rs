@@ -3,6 +3,7 @@ use std::process::{Command, Output};
 
 use serde::Deserialize;
 
+use super::change::Trouble;
 use super::{find_on_path, hidden_command, not_on_path, run_listing, PackageSource};
 use crate::model::{Installed, Refusal, SourceKind};
 use crate::Result;
@@ -52,7 +53,7 @@ impl PackageSource for Brew {
         parse_info(&output.stdout)
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, _version: &str) -> Option<Command> {
         let mut command = self.brew_change();
         command.args(["upgrade", name]);
         Some(command)
@@ -64,8 +65,9 @@ impl PackageSource for Brew {
         Some(command)
     }
 
-    fn refusal(&self, output: &Output) -> Option<Refusal> {
-        needs_password(&String::from_utf8_lossy(&output.stderr)).then_some(Refusal::NeedsPassword)
+    fn trouble(&self, output: &Output, _name: &str) -> Option<Trouble> {
+        needs_password(&String::from_utf8_lossy(&output.stderr))
+            .then_some(Trouble::Refused(Refusal::NeedsPassword))
     }
 }
 

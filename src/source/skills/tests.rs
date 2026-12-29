@@ -258,7 +258,9 @@ fn ignored_skills_and_names_that_could_inject_arguments_are_not_checked() {
 
 #[test]
 fn an_update_runs_the_skills_cli_through_npx_for_one_global_skill() {
-    let command = with_npx().update_command("n8n-agents-official").unwrap();
+    let command = with_npx()
+        .update_command("n8n-agents-official", "2.0.0")
+        .unwrap();
     assert_eq!(
         arguments(&command),
         [
@@ -295,14 +297,16 @@ fn without_npx_a_skill_can_be_listed_but_offers_no_command() {
         npx: None,
         ignored: Vec::new(),
     };
-    assert!(skills.update_command("n8n-agents-official").is_none());
+    assert!(skills
+        .update_command("n8n-agents-official", "2.0.0")
+        .is_none());
     assert!(skills.uninstall_command("n8n-agents-official").is_none());
     assert!(skills.check_command(&["a".to_string()]).is_none());
 }
 
 #[test]
 fn a_name_that_could_inject_arguments_gets_no_command() {
-    assert!(with_npx().update_command("--all").is_none());
+    assert!(with_npx().update_command("--all", "2.0.0").is_none());
     assert!(with_npx().uninstall_command("--all").is_none());
 }
 
@@ -311,7 +315,7 @@ fn a_name_that_could_inject_arguments_gets_no_command() {
 fn the_real_skills_cli_updates_and_lists_without_a_prompt() {
     let target = std::env::var("SKILL_TARGET").unwrap();
     let skills = Skills::new(&crate::config::Config::default()).unwrap();
-    let mut command = skills.update_command(&target).unwrap();
+    let mut command = skills.update_command(&target, "2.0.0").unwrap();
 
     let output =
         crate::process::output_within(&mut command, std::time::Duration::from_mins(3)).unwrap();

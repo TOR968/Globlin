@@ -56,7 +56,7 @@ fn the_cargo_update_command_installs_the_crate_again() {
     };
 
     assert_eq!(
-        arguments(&cargo.update_command("ripgrep").unwrap()),
+        arguments(&cargo.update_command("ripgrep", "2.0.0").unwrap()),
         vec!["install", "ripgrep"]
     );
 }

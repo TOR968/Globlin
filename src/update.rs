@@ -1,12 +1,11 @@
-use std::process::Command;
 use std::time::Duration;
 
 use crate::config::Config;
 use crate::diagnostics;
 use crate::model::{
-    Blocked, BlockedScript, InUse, Installed, Package, Refusal, RemoveTarget, RowState, SourceKind,
-    Status, UpdateTarget,
+    Blocked, InUse, Package, PackageRef, Refusal, RowState, SourceKind, Status, UpdateTarget,
 };
+use crate::source::change::{self, Failure, Trouble};
 use crate::source::{self, PackageSource};
 
 const BUSY_PAUSE: Duration = Duration::from_secs(30);
@@ -37,24 +36,6 @@ pub struct Skipped {
 pub enum Step {
     Started { index: usize },
     Finished { index: usize, state: RowState },
-}
-
-struct Failure {
-    details: String,
-    blocked: Option<Vec<BlockedScript>>,
-    refusal: Option<Refusal>,
-    programs: Vec<String>,
-}
-
-impl From<String> for Failure {
-    fn from(details: String) -> Self {
-        Self {
-            details,
-            blocked: None,
-            refusal: None,
-            programs: Vec::new(),
-        }
-    }
 }
 
 pub fn run(
@@ -112,7 +93,7 @@ fn drive(
         let mut refused = Vec::new();
         for (index, result) in job.iter().copied().zip(execute(&job)) {
             match result {
-                Err(failure) if failure.refusal == Some(Refusal::Busy) => refused.push(index),
+                Err(failure) if failure.is_busy() => refused.push(index),
                 result => record(&mut outcome, &mut report, targets, index, result, announce),
             }
         }
@@ -150,23 +131,20 @@ fn record(
     };
     report.push_str(&failure.details);
     diagnostics::record_failures(report);
-    let state = match (failure.blocked, failure.refusal) {
-        (Some(scripts), _) => {
+    let state = match failure.trouble {
+        Some(Trouble::Scripts(scripts)) => {
             outcome.blocked.push(Blocked {
                 target: target.clone(),
                 scripts,
             });
             RowState::Failed
         }
-        (
-            None,
-            Some(
-                reason @ (Refusal::NotApplicable
-                | Refusal::Cancelled
-                | Refusal::InUse
-                | Refusal::NeedsPassword),
-            ),
-        ) => {
+        Some(Trouble::Refused(
+            reason @ (Refusal::NotApplicable
+            | Refusal::Cancelled
+            | Refusal::InUse
+            | Refusal::NeedsPassword),
+        )) => {
             outcome.skipped.push(Skipped {
                 name: target.name.clone(),
                 reason,
@@ -179,7 +157,7 @@ fn record(
             }
             RowState::Skipped
         }
-        (None, _) => {
+        None | Some(Trouble::Refused(Refusal::Busy)) => {
             outcome.failed.push(target.name.clone());
             RowState::Failed
         }
@@ -193,69 +171,50 @@ fn execute(
     job: &[usize],
     one_prompt: &[SourceKind],
 ) -> Vec<Result<(), Failure>> {
-    let results = match job {
-        [index] if !one_prompt.contains(&targets[*index].source) => {
-            vec![apply(sources, &targets[*index])]
-        }
-        _ => {
-            let group: Vec<UpdateTarget> =
-                job.iter().map(|index| targets[*index].clone()).collect();
-            apply_together(sources, &group)
-        }
-    };
-    job.iter()
-        .zip(results)
-        .map(|(index, result)| result.map_err(|failure| in_use(sources, &targets[*index], failure)))
-        .collect()
-}
-
-fn in_use(sources: &[Box<dyn PackageSource>], target: &UpdateTarget, failure: Failure) -> Failure {
-    if failure.blocked.is_some() || !matches!(failure.refusal, None | Some(Refusal::InUse)) {
-        return failure;
-    }
-    let programs = source::source_for(sources, &target.name, target.source)
-        .map_or_default(|source| source.running(&target.name));
-    if programs.is_empty() {
-        return failure;
-    }
-    Failure {
-        refusal: Some(Refusal::InUse),
-        programs,
-        ..failure
+    let group: Vec<UpdateTarget> = job.iter().map(|index| targets[*index].clone()).collect();
+    let first = &group[0];
+    match source::source_for(sources, &first.name, first.source) {
+        Ok(source) => change::update(source, &group, one_prompt.contains(&first.source)),
+        Err(details) => change::fail_group(&group, details),
     }
 }
 
 pub fn close_and_run(config: &Config, target: &UpdateTarget, announce: impl Fn(Step)) -> Outcome {
-    let closed = source::enabled(config)
-        .map_err(|error| error.to_string())
-        .and_then(|sources| {
-            source::source_for(&sources, &target.name, target.source)?
-                .close_running(&target.name)
-                .map_err(|error| error.to_string())
-        });
-    match closed {
-        Ok(start_again) => {
-            let outcome = run(config, std::slice::from_ref(target), &[], announce);
-            start(start_again, target);
-            outcome
-        }
-        Err(details) => fail_all(std::slice::from_ref(target), &format!("{details}\n")),
+    match source::enabled(config) {
+        Ok(sources) => update_closed(&sources, target, || {
+            run(config, std::slice::from_ref(target), &[], &announce)
+        }),
+        Err(error) => fail_all(
+            std::slice::from_ref(target),
+            &format!(
+                "{error}
+"
+            ),
+        ),
     }
 }
 
-fn start(command: Option<Command>, target: &UpdateTarget) {
-    if command.is_none() {
-        return;
-    }
-    let report = match source::run_change(command, &target.name, target.source) {
-        Ok(output) if output.status.success() => return,
-        Ok(output) => diagnostics::command_report(
-            &format!("{}: starting its programs again", target.name),
-            &output,
-        ),
-        Err(details) => details,
-    };
-    diagnostics::record_note(&report);
+fn update_closed(
+    sources: &[Box<dyn PackageSource>],
+    target: &UpdateTarget,
+    update: impl Fn() -> Outcome,
+) -> Outcome {
+    let mut outcome = None;
+    let closed = source::source_for(sources, &target.name, target.source).and_then(|source| {
+        source
+            .with_programs_closed(&target.name, &mut || outcome = Some(update()))
+            .map_err(|error| error.to_string())
+    });
+    outcome.unwrap_or_else(|| {
+        let details = closed.err().unwrap_or_default();
+        fail_all(
+            std::slice::from_ref(target),
+            &format!(
+                "{details}
+"
+            ),
+        )
+    })
 }
 
 pub fn settle_in_use(in_use: &mut Vec<InUse>, outcome: &Outcome) {
@@ -264,14 +223,14 @@ pub fn settle_in_use(in_use: &mut Vec<InUse>, outcome: &Outcome) {
             .updated
             .iter()
             .chain(outcome.in_use.iter().map(|fresh| &fresh.target))
-            .any(|done| done.is(&entry.target.name, entry.target.source))
+            .any(|done| done.is(&entry.target.reference()))
     });
     in_use.extend(outcome.in_use.iter().cloned());
 }
 
-pub fn forget(approvals: &mut Vec<Blocked>, in_use: &mut Vec<InUse>, removed: &RemoveTarget) {
-    approvals.retain(|entry| !entry.target.is(&removed.name, removed.source));
-    in_use.retain(|entry| !entry.target.is(&removed.name, removed.source));
+pub fn forget(approvals: &mut Vec<Blocked>, in_use: &mut Vec<InUse>, removed: &PackageRef) {
+    approvals.retain(|entry| !entry.target.is(removed));
+    in_use.retain(|entry| !entry.target.is(removed));
 }
 
 pub fn toast(outcome: &Outcome) -> Option<(&'static str, String)> {
@@ -330,11 +289,11 @@ pub fn settle(approvals: &mut Vec<Blocked>, outcome: &Outcome) {
         !outcome
             .updated
             .iter()
-            .any(|done| done.is(&entry.target.name, entry.target.source))
+            .any(|done| done.is(&entry.target.reference()))
             && !outcome
                 .blocked
                 .iter()
-                .any(|fresh| fresh.target.is(&entry.target.name, entry.target.source))
+                .any(|fresh| fresh.target.is(&entry.target.reference()))
     });
     approvals.extend(outcome.blocked.iter().cloned());
 }
@@ -343,7 +302,7 @@ pub fn mark_updated(packages: &mut [Package], outcome: &Outcome) {
     for done in &outcome.updated {
         if let Some(package) = packages
             .iter_mut()
-            .find(|package| done.is(&package.name, package.source))
+            .find(|package| done.is(&package.reference()))
         {
             package.current.clone_from(&done.to);
             package.status = Status::Current;
@@ -376,143 +335,6 @@ fn approve(sources: &[Box<dyn PackageSource>], blocked: &Blocked) -> Result<(), 
                 blocked.target.name
             )
         })
-}
-
-fn apply(sources: &[Box<dyn PackageSource>], target: &UpdateTarget) -> Result<(), Failure> {
-    let source = source::source_for(sources, &target.name, target.source)?;
-    let output = source::run_change(
-        source.update_to(&target.name, &target.to),
-        &target.name,
-        target.source,
-    )?;
-
-    if output.status.success() {
-        return Ok(());
-    }
-    Err(Failure {
-        blocked: source.blocked_scripts(&String::from_utf8_lossy(&output.stderr)),
-        refusal: source.refusal(&output),
-        ..Failure::from(describe_failure(target, &output))
-    })
-}
-
-fn apply_together(
-    sources: &[Box<dyn PackageSource>],
-    group: &[UpdateTarget],
-) -> Vec<Result<(), Failure>> {
-    let first = &group[0];
-    let names: Vec<&str> = group.iter().map(|target| target.name.as_str()).collect();
-    let source = match source::source_for(sources, &first.name, first.source) {
-        Ok(source) => source,
-        Err(details) => return fail_group(group, details),
-    };
-    let Some(command) = source.update_together(&names) else {
-        return group.iter().map(|target| apply(sources, target)).collect();
-    };
-    let output = match source::run_change(Some(command), &names.join(", "), first.source) {
-        Ok(output) => output,
-        Err(details) => return fail_group(group, details),
-    };
-
-    let installed = source.installed().ok();
-    let refusals = group
-        .iter()
-        .map(|target| source.refusal_of(&output, &target.name))
-        .collect();
-    let details = diagnostics::command_report(
-        &format!(
-            "{} via {} under one prompt{}",
-            names.join(", "),
-            first.source.label(),
-            if output.status.success() {
-                " reported success, but the installed version did not change; it"
-            } else {
-                ""
-            }
-        ),
-        &output,
-    );
-    group_results(
-        changed_versions(group, installed.as_deref(), output.status.success()),
-        &details,
-        refusals,
-    )
-}
-
-fn group_results(
-    changed: Vec<bool>,
-    details: &str,
-    refusals: Vec<Option<Refusal>>,
-) -> Vec<Result<(), Failure>> {
-    let failed: Vec<usize> = (0..changed.len())
-        .filter(|index| !changed[*index])
-        .collect();
-    let logged = failed
-        .iter()
-        .find(|index| refusals[**index] != Some(Refusal::Busy))
-        .or(failed.first())
-        .copied();
-    changed
-        .into_iter()
-        .zip(refusals)
-        .enumerate()
-        .map(|(index, (changed, refusal))| {
-            if changed {
-                return Ok(());
-            }
-            let details = if logged == Some(index) {
-                details.to_string()
-            } else {
-                String::new()
-            };
-            Err(Failure {
-                refusal,
-                ..Failure::from(details)
-            })
-        })
-        .collect()
-}
-
-fn fail_group(group: &[UpdateTarget], details: String) -> Vec<Result<(), Failure>> {
-    let mut details = Some(details);
-    group
-        .iter()
-        .map(|_| Err(Failure::from(details.take().unwrap_or_default())))
-        .collect()
-}
-
-fn changed_versions(
-    group: &[UpdateTarget],
-    installed: Option<&[Installed]>,
-    succeeded: bool,
-) -> Vec<bool> {
-    group
-        .iter()
-        .map(|target| match installed {
-            Some(listing) => {
-                let versions: Vec<&str> = listing
-                    .iter()
-                    .filter(|item| item.name == target.name)
-                    .map(|item| item.version.as_str())
-                    .collect();
-                !versions.is_empty() && !versions.contains(&target.from.as_str())
-            }
-            None => succeeded,
-        })
-        .collect()
-}
-
-fn describe_failure(target: &UpdateTarget, output: &std::process::Output) -> String {
-    diagnostics::command_report(
-        &format!(
-            "{} {} → {} via {}",
-            target.name,
-            target.from,
-            target.to,
-            target.source.label()
-        ),
-        output,
-    )
 }
 
 #[cfg(test)]

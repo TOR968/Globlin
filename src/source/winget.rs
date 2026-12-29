@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
+use super::change::Trouble;
 use super::{
     find_on_path, hidden_command, listed, not_on_path, plain_name, quoted, run_listing,
     stdout_text, PackageSource,
 };
+use crate::diagnostics;
 use crate::model::{Installed, Refusal, SourceKind};
 use crate::Result;
 
@@ -240,7 +242,7 @@ impl PackageSource for Winget {
         listed(parse_table(&stdout_text(&output)), "winget list", &output)
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, _version: &str) -> Option<Command> {
         let for_everyone = self.machine_wide().iter().any(|id| id == name);
         Some(self.upgrade(name, for_everyone))
     }
@@ -262,15 +264,9 @@ impl PackageSource for Winget {
         Some(self.change("uninstall", name))
     }
 
-    fn refusal(&self, output: &Output) -> Option<Refusal> {
-        refusal_for(output.status.code()?)
-    }
-
-    fn refusal_of(&self, output: &Output, name: &str) -> Option<Refusal> {
-        match reported_code(&stdout_text(output), name) {
-            Some(code) => refusal_for(code),
-            None => self.refusal(output),
-        }
+    fn trouble(&self, output: &Output, name: &str) -> Option<Trouble> {
+        let code = reported_code(&stdout_text(output), name).or_else(|| output.status.code())?;
+        refusal_for(code).map(Trouble::Refused)
     }
 
     fn running(&self, name: &str) -> Vec<String> {
@@ -281,7 +277,7 @@ impl PackageSource for Winget {
             .map_or_default(|output| lines(&stdout_text(&output)))
     }
 
-    fn close_running(&self, name: &str) -> Result<Option<Command>> {
+    fn with_programs_closed(&self, name: &str, change: &mut dyn FnMut()) -> Result<()> {
         let location = self
             .location(name)
             .ok_or_else(|| format!("{name}: could not find where winget installed it"))?;
@@ -301,15 +297,30 @@ impl PackageSource for Winget {
             self.in_shell(&script)
         };
         let output = super::run_change(command, name, SourceKind::Winget)?;
-        if output.status.success() {
-            return Ok(self.start_again(&location, &started_by_user));
+        if !output.status.success() {
+            return Err(format!(
+                "{name}: could not close its programs: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )
+            .into());
         }
-        Err(format!(
-            "{name}: could not close its programs: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
-        .into())
+        change();
+        if let Some(command) = self.start_again(&location, &started_by_user) {
+            note_failed_start(command, name);
+        }
+        Ok(())
     }
+}
+
+fn note_failed_start(command: Command, name: &str) {
+    let report = match super::run_change(Some(command), name, SourceKind::Winget) {
+        Ok(output) if output.status.success() => return,
+        Ok(output) => {
+            diagnostics::command_report(&format!("{name}: starting its programs again"), &output)
+        }
+        Err(details) => details,
+    };
+    diagnostics::record_note(&report);
 }
 
 fn running_script(location: &str) -> String {

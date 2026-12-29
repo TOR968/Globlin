@@ -11,8 +11,8 @@ use crate::Result;
 mod menu;
 
 pub use menu::{
-    approve_id, close_update_id, dismiss_id, headline, ignore_id, key_of, remove_id, source_id,
-    target_key, update_id, verdict, Action, SelfUpdate, View,
+    approve_id, close_update_id, dismiss_id, headline, ignore_id, remove_id, source_id, update_id,
+    verdict, Action, SelfUpdate, View,
 };
 
 pub struct Tray {

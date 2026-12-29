@@ -49,7 +49,7 @@ impl PackageSource for Dotnet {
         )
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, _version: &str) -> Option<Command> {
         let mut command = hidden_command(&self.command);
         command.args(["tool", "update", "--global", name]);
         Some(command)

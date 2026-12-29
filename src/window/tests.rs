@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::config::Sources;
-use crate::model::{Batch, Blocked, BlockedScript, InUse, RemoveTarget, UpdateTarget};
+use crate::model::{Batch, Blocked, BlockedScript, InUse, PackageRef, UpdateTarget};
 use crate::queue::{self, Queue};
 
 fn package(name: &str, source: SourceKind, status: Status) -> Package {
@@ -349,7 +349,7 @@ fn a_package_waiting_in_the_queue_reaches_the_page_marked_pending() {
         Some(&activity),
     );
     waiting.push_remove(
-        RemoveTarget {
+        PackageRef {
             name: "beta".to_string(),
             source: SourceKind::Npm,
         },
@@ -571,11 +571,15 @@ fn a_winget_managed_install_tells_the_window_not_to_offer_self_updates() {
         frame: 0,
         elapsed: Duration::ZERO,
     };
-    let snapshot = snapshot(&managed, &config());
+    let config = Config {
+        auto_update: true,
+        ..config()
+    };
+    let snapshot = snapshot(&managed, &config);
 
     assert_eq!(snapshot.managed_by, Some("winget"));
     assert_eq!(snapshot.self_update, None);
-    assert!(!snapshot.auto_update);
+    assert!(!snapshot.switches["auto-update"]);
 }
 
 #[test]
@@ -736,41 +740,41 @@ fn a_package_that_asks_for_an_administrator_is_tagged_touch_id_before_it_updates
 #[test]
 fn the_monochrome_icon_setting_reaches_the_window_from_the_config() {
     let mut config = config();
-    assert!(!snapshot(&view(&[], None), &config).monochrome_icon);
+    assert!(!snapshot(&view(&[], None), &config).switches["monochrome-icon"]);
 
     config.monochrome_icon = true;
 
-    assert!(snapshot(&view(&[], None), &config).monochrome_icon);
+    assert!(snapshot(&view(&[], None), &config).switches["monochrome-icon"]);
 }
 
 #[test]
 fn the_auto_approve_setting_reaches_the_window_from_the_config() {
     let mut config = config();
-    assert!(!snapshot(&view(&[], None), &config).auto_approve);
+    assert!(!snapshot(&view(&[], None), &config).switches["auto-approve"]);
 
     config.auto_approve_scripts = true;
 
-    assert!(snapshot(&view(&[], None), &config).auto_approve);
+    assert!(snapshot(&view(&[], None), &config).switches["auto-approve"]);
 }
 
 #[test]
 fn the_silent_updates_setting_reaches_the_window_from_the_config() {
     let mut config = config();
-    assert!(!snapshot(&view(&[], None), &config).silent_updates);
+    assert!(!snapshot(&view(&[], None), &config).switches["silent-updates"]);
 
     config.silent_updates = true;
 
-    assert!(snapshot(&view(&[], None), &config).silent_updates);
+    assert!(snapshot(&view(&[], None), &config).switches["silent-updates"]);
 }
 
 #[test]
 fn the_update_on_start_setting_reaches_the_window_from_the_config() {
     let mut config = config();
-    assert!(!snapshot(&view(&[], None), &config).update_on_start);
+    assert!(!snapshot(&view(&[], None), &config).switches["update-on-start"]);
 
     config.update_all_on_start = true;
 
-    assert!(snapshot(&view(&[], None), &config).update_on_start);
+    assert!(snapshot(&view(&[], None), &config).switches["update-on-start"]);
 }
 
 #[test]
@@ -1026,6 +1030,10 @@ fn dump_window_screenshots() {
         },
         ..view(&idle, None)
     };
+    let config = Config {
+        auto_update: true,
+        ..config
+    };
     let settings = snapshot(&settings_view, &config);
     std::fs::write(
         directory.join("settings.html"),
@@ -1042,8 +1050,10 @@ fn the_choco_one_prompt_switch_carries_the_setting_on_windows() {
     config.choco_one_prompt = true;
 
     assert_eq!(
-        snapshot(&view(&[], None), &config).choco_one_prompt,
-        Some(true)
+        snapshot(&view(&[], None), &config)
+            .switches
+            .get("choco-one-prompt"),
+        Some(&true)
     );
 }
 
@@ -1073,7 +1083,7 @@ fn only_windows_is_told_that_silent_updates_still_ask_for_an_administrator() {
 fn a_platform_without_choco_has_no_choco_one_prompt_switch() {
     let snapshot = snapshot_on(&view(&[], None), &config(), "linux");
 
-    assert_eq!(snapshot.choco_one_prompt, None);
+    assert_eq!(snapshot.switches.get("choco-one-prompt"), None);
 }
 
 #[test]
@@ -1082,11 +1092,15 @@ fn the_winget_one_prompt_switch_carries_the_setting_on_windows_only() {
     config.winget_one_prompt = true;
 
     assert_eq!(
-        snapshot(&view(&[], None), &config).winget_one_prompt,
-        Some(true)
+        snapshot(&view(&[], None), &config)
+            .switches
+            .get("winget-one-prompt"),
+        Some(&true)
     );
     assert_eq!(
-        snapshot_on(&view(&[], None), &config, "linux").winget_one_prompt,
+        snapshot_on(&view(&[], None), &config, "linux")
+            .switches
+            .get("winget-one-prompt"),
         None
     );
 }
@@ -1221,4 +1235,13 @@ fn check_now_is_switched_off_only_while_a_check_runs() {
 
     assert!(during.checking);
     assert!(during.busy);
+}
+
+#[test]
+fn the_page_has_exactly_one_control_for_every_switch() {
+    for switch in SWITCHES {
+        let control = format!("data-switch=\"{}\"", switch.id());
+        assert_eq!(UI.matches(&control).count(), 1, "{control}");
+    }
+    assert_eq!(UI.matches("data-switch=\"").count(), SWITCHES.len());
 }

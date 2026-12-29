@@ -63,14 +63,14 @@ fn arguments(command: &std::process::Command) -> Vec<String> {
 }
 
 #[test]
-fn the_pnpm_update_command_installs_the_latest_globally() {
+fn the_pnpm_update_command_installs_the_target_version_globally() {
     let pnpm = Pnpm {
         command: PathBuf::from("pnpm"),
     };
 
     assert_eq!(
-        arguments(&pnpm.update_command("vite").unwrap()),
-        vec!["add", "-g", "vite@latest"]
+        arguments(&pnpm.update_command("vite", "2.0.0").unwrap()),
+        vec!["add", "-g", "vite@2.0.0"]
     );
 }
 

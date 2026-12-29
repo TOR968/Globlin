@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 use serde::Deserialize;
 
+use super::change::Trouble;
 use super::{
     find_on_path, hidden_command, not_installed, pinned_to, run_listing, silent_listing,
     PackageSource,
@@ -80,11 +81,7 @@ impl PackageSource for Npm {
             .collect())
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
-        self.update_to(name, "latest")
-    }
-
-    fn update_to(&self, name: &str, version: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, version: &str) -> Option<Command> {
         let configured = self.allow_scripts_config().unwrap_or_default();
         let mut command = hidden_command(&self.command);
         command.args(install_arguments(name, version, &configured));
@@ -97,8 +94,8 @@ impl PackageSource for Npm {
         Some(command)
     }
 
-    fn blocked_scripts(&self, stderr: &str) -> Option<Vec<BlockedScript>> {
-        parse_blocked_scripts(stderr)
+    fn trouble(&self, output: &Output, _name: &str) -> Option<Trouble> {
+        parse_blocked_scripts(&String::from_utf8_lossy(&output.stderr)).map(Trouble::Scripts)
     }
 
     fn approve_scripts(&self, scripts: &[BlockedScript]) -> Result<()> {

@@ -47,7 +47,7 @@ fn the_update_command_updates_the_module_in_the_current_user_scope() {
     };
 
     assert_eq!(
-        arguments(&gallery.update_command("Pester").unwrap()),
+        arguments(&gallery.update_command("Pester", "2.0.0").unwrap()),
         vec![
             "-NoProfile",
             "-NonInteractive",
@@ -91,10 +91,10 @@ fn a_module_name_with_anything_but_letters_digits_dots_dashes_and_underscores_ru
     };
 
     for name in ["Bad\u{2019}; Remove-Item x", "Pes*", "a b", "", "x$(y)"] {
-        assert!(gallery.update_command(name).is_none(), "{name}");
+        assert!(gallery.update_command(name, "2.0.0").is_none(), "{name}");
         assert!(gallery.uninstall_command(name).is_none(), "{name}");
     }
     assert!(gallery
-        .update_command("Microsoft.PowerShell.PSResourceGet")
+        .update_command("Microsoft.PowerShell.PSResourceGet", "2.0.0")
         .is_some());
 }

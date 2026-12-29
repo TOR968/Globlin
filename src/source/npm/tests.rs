@@ -238,10 +238,16 @@ fn the_npm_source_reports_a_strict_refusal_as_blocked() {
         command: PathBuf::from("npm"),
     };
 
-    assert_eq!(
-        npm.blocked_scripts(STRICT_REFUSAL).map(|found| found.len()),
-        Some(5)
-    );
+    let refused = Output {
+        status: std::process::ExitStatus::default(),
+        stdout: Vec::new(),
+        stderr: STRICT_REFUSAL.into(),
+    };
+
+    assert!(matches!(
+        npm.trouble(&refused, "koffi"),
+        Some(Trouble::Scripts(scripts)) if scripts.len() == 5
+    ));
 }
 
 #[cfg(windows)]
