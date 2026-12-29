@@ -106,10 +106,10 @@ fn an_update_id_round_trips_including_scoped_names() {
         let target = behind(name, "2.0.0");
         assert_eq!(
             Action::from_key(&update_id(&target)),
-            Some(Action::Update {
+            Some(Action::Update(PackageRef {
                 name: name.to_string(),
                 source: SourceKind::Npm
-            })
+            }))
         );
     }
 }
@@ -120,10 +120,10 @@ fn every_source_label_is_a_usable_id_segment() {
         let entry = package("thing", kind, Status::Current);
         assert_eq!(
             Action::from_key(&update_id(&entry)),
-            Some(Action::Update {
+            Some(Action::Update(PackageRef {
                 name: "thing".to_string(),
                 source: kind
-            })
+            }))
         );
     }
 }
@@ -136,10 +136,10 @@ fn the_same_name_from_two_sources_gets_two_distinct_ids() {
     assert_ne!(update_id(&from_npm), update_id(&via_pnpm));
     assert_eq!(
         Action::from_key(&update_id(&via_pnpm)),
-        Some(Action::Update {
+        Some(Action::Update(PackageRef {
             name: "typescript".to_string(),
             source: SourceKind::Pnpm
-        })
+        }))
     );
 }
 
@@ -454,10 +454,10 @@ fn an_ignore_id_round_trips_including_scoped_names() {
         let package = package(name, SourceKind::Npm, Status::Current);
         assert_eq!(
             Action::from_key(&ignore_id(&package)),
-            Some(Action::ToggleIgnore {
+            Some(Action::ToggleIgnore(PackageRef {
                 name: name.to_string(),
                 source: SourceKind::Npm,
-            })
+            }))
         );
     }
 }
@@ -466,10 +466,10 @@ fn an_ignore_id_round_trips_including_scoped_names() {
 fn an_ignore_id_carries_the_source_it_was_built_for() {
     assert_eq!(
         Action::from_key("ignore:npm:prettier"),
-        Some(Action::ToggleIgnore {
+        Some(Action::ToggleIgnore(PackageRef {
             name: "prettier".to_string(),
             source: SourceKind::Npm,
-        })
+        }))
     );
 }
 
@@ -491,17 +491,17 @@ fn an_ignore_id_with_an_unknown_source_is_rejected() {
 fn a_remove_id_round_trips_including_scoped_names() {
     assert_eq!(
         Action::from_key("remove:npm:@salesforce/cli"),
-        Some(Action::Remove {
+        Some(Action::Remove(PackageRef {
             name: "@salesforce/cli".to_string(),
             source: SourceKind::Npm,
-        })
+        }))
     );
     assert_eq!(
         Action::from_key("remove:bun:prettier"),
-        Some(Action::Remove {
+        Some(Action::Remove(PackageRef {
             name: "prettier".to_string(),
             source: SourceKind::Bun,
-        })
+        }))
     );
 }
 
@@ -527,8 +527,8 @@ fn the_self_update_log_action_round_trips_through_its_id() {
 #[test]
 fn the_auto_update_id_parses_back_to_its_action() {
     assert_eq!(
-        Action::from_key(ID_AUTO_UPDATE),
-        Some(Action::ToggleAutoUpdate)
+        Action::from_key(Switch::AutoUpdate.id()),
+        Some(Action::Toggle(Switch::AutoUpdate))
     );
 }
 
@@ -621,7 +621,7 @@ fn the_self_update_controls_live_inside_a_submenu_named_after_the_running_versio
         .map(|item| item.id().as_ref().to_string())
         .collect();
     assert!(self_block_ids.contains(&ID_UPDATE_SELF.to_string()));
-    assert!(self_block_ids.contains(&ID_AUTO_UPDATE.to_string()));
+    assert!(self_block_ids.contains(&Switch::AutoUpdate.id().to_string()));
     assert!(self_block_ids.contains(&ID_OPEN_SELF_LOG.to_string()));
 }
 
@@ -662,7 +662,7 @@ fn a_winget_managed_install_offers_no_self_update_and_no_auto_update() {
         "winget owns the binary, so Globlin must not offer to replace it: {ids:?}"
     );
     assert!(
-        !ids.contains(&ID_AUTO_UPDATE.to_string()),
+        !ids.contains(&Switch::AutoUpdate.id().to_string()),
         "an auto-update toggle that cannot act would be a lie: {ids:?}"
     );
     assert!(
@@ -683,7 +683,7 @@ fn a_winget_managed_install_offers_no_self_update_and_no_auto_update() {
 #[test]
 fn the_remove_headline_names_the_package_and_its_source() {
     let activity = Activity::Removing {
-        target: crate::model::RemoveTarget {
+        target: crate::model::PackageRef {
             name: "prettier".to_string(),
             source: SourceKind::Bun,
         },
@@ -697,7 +697,7 @@ fn the_remove_headline_names_the_package_and_its_source() {
 #[test]
 fn removing_and_checking_never_share_a_headline() {
     let activity = Activity::Removing {
-        target: crate::model::RemoveTarget {
+        target: crate::model::PackageRef {
             name: "prettier".to_string(),
             source: SourceKind::Npm,
         },
@@ -728,17 +728,17 @@ fn approval_ids_round_trip_including_scoped_names() {
     assert_eq!(dismiss_id(&target), "dismiss:npm:@deepseek-ai/dsh");
     assert_eq!(
         Action::from_key(&approve_id(&target)),
-        Some(Action::Approve {
+        Some(Action::Approve(PackageRef {
             name: "@deepseek-ai/dsh".to_string(),
             source: SourceKind::Npm,
-        })
+        }))
     );
     assert_eq!(
         Action::from_key(&dismiss_id(&target)),
-        Some(Action::Dismiss {
+        Some(Action::Dismiss(PackageRef {
             name: "@deepseek-ai/dsh".to_string(),
             source: SourceKind::Npm,
-        })
+        }))
     );
 }
 
@@ -754,10 +754,10 @@ fn a_close_and_update_id_round_trips_to_the_package_it_names() {
     assert_eq!(close_update_id(&target), "close-update:winget:Git.Git");
     assert_eq!(
         Action::from_key(&close_update_id(&target)),
-        Some(Action::CloseAndUpdate {
+        Some(Action::CloseAndUpdate(PackageRef {
             name: "Git.Git".to_string(),
             source: SourceKind::Winget,
-        })
+        }))
     );
     assert_eq!(Action::from_key("close-update:winget:"), None);
 }
@@ -771,8 +771,8 @@ fn an_approval_id_without_a_package_name_is_ignored() {
 #[test]
 fn the_monochrome_icon_id_parses_back_to_its_action() {
     assert_eq!(
-        Action::from_key(ID_MONOCHROME_ICON),
-        Some(Action::ToggleMonochromeIcon)
+        Action::from_key(Switch::MonochromeIcon.id()),
+        Some(Action::Toggle(Switch::MonochromeIcon))
     );
 }
 
@@ -789,24 +789,24 @@ fn the_repository_id_parses_back_to_its_action() {
 #[test]
 fn the_auto_approve_id_parses_back_to_its_action() {
     assert_eq!(
-        Action::from_key(ID_AUTO_APPROVE),
-        Some(Action::ToggleAutoApprove)
+        Action::from_key(Switch::AutoApprove.id()),
+        Some(Action::Toggle(Switch::AutoApprove))
     );
 }
 
 #[test]
 fn the_silent_updates_id_parses_back_to_its_action() {
     assert_eq!(
-        Action::from_key(ID_SILENT_UPDATES),
-        Some(Action::ToggleSilentUpdates)
+        Action::from_key(Switch::SilentUpdates.id()),
+        Some(Action::Toggle(Switch::SilentUpdates))
     );
 }
 
 #[test]
 fn the_update_on_start_id_parses_back_to_its_action() {
     assert_eq!(
-        Action::from_key(ID_UPDATE_ON_START),
-        Some(Action::ToggleUpdateOnStart)
+        Action::from_key(Switch::UpdateOnStart.id()),
+        Some(Action::Toggle(Switch::UpdateOnStart))
     );
 }
 
@@ -835,16 +835,16 @@ fn the_rows_left_out_of_the_menu_are_counted_in_one_line() {
 #[test]
 fn the_choco_one_prompt_id_parses_back_to_its_action() {
     assert_eq!(
-        Action::from_key(ID_CHOCO_ONE_PROMPT),
-        Some(Action::ToggleChocoOnePrompt)
+        Action::from_key(Switch::ChocoOnePrompt.id()),
+        Some(Action::Toggle(Switch::ChocoOnePrompt))
     );
 }
 
 #[test]
 fn the_winget_one_prompt_id_parses_back_to_its_action() {
     assert_eq!(
-        Action::from_key(ID_WINGET_ONE_PROMPT),
-        Some(Action::ToggleWingetOnePrompt)
+        Action::from_key(Switch::WingetOnePrompt.id()),
+        Some(Action::Toggle(Switch::WingetOnePrompt))
     );
 }
 

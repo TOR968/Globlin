@@ -6,6 +6,7 @@ use tray_icon::menu::{
     CheckMenuItem, IsMenuItem, Menu, MenuId, MenuItem, PredefinedMenuItem, Submenu,
 };
 
+use crate::config::Switch;
 use crate::install::Manager;
 use crate::model::{
     self, Activity, Batch, Blocked, CheckStep, InUse, Package, PackageRef, RowState, SourceKind,
@@ -16,7 +17,7 @@ use crate::queue::Queue;
 use crate::selfupdate::Release;
 use crate::Result;
 
-type PackageVerb = fn(String, SourceKind) -> Action;
+type PackageVerb = fn(PackageRef) -> Action;
 
 const BATCH_ROWS_SHOWN: usize = 7;
 const BATCH_ROWS_BEFORE_ACTIVE: usize = 2;
@@ -26,13 +27,6 @@ const ID_OPEN_WINDOW: &str = "open-window";
 const ID_WINDOW_READY: &str = "window-ready";
 const ID_AUTOSTART: &str = "autostart";
 const ID_UPDATE_SELF: &str = "update-self";
-const ID_AUTO_UPDATE: &str = "auto-update";
-const ID_AUTO_APPROVE: &str = "auto-approve";
-const ID_UPDATE_ON_START: &str = "update-on-start";
-const ID_SILENT_UPDATES: &str = "silent-updates";
-const ID_CHOCO_ONE_PROMPT: &str = "choco-one-prompt";
-const ID_WINGET_ONE_PROMPT: &str = "winget-one-prompt";
-const ID_MONOCHROME_ICON: &str = "monochrome-icon";
 const ID_OPEN_LOG: &str = "open-log";
 const ID_OPEN_PATREON: &str = "open-patreon";
 const ID_OPEN_REPO: &str = "open-repo";
@@ -54,27 +48,21 @@ const FRAMES_PER_DOT: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    Update { name: String, source: SourceKind },
+    Update(PackageRef),
     UpdateMany { refs: Vec<PackageRef> },
-    ToggleIgnore { name: String, source: SourceKind },
-    Remove { name: String, source: SourceKind },
+    ToggleIgnore(PackageRef),
+    Remove(PackageRef),
     ToggleSource { kind: SourceKind },
-    Approve { name: String, source: SourceKind },
-    Dismiss { name: String, source: SourceKind },
-    CloseAndUpdate { name: String, source: SourceKind },
+    Approve(PackageRef),
+    Dismiss(PackageRef),
+    CloseAndUpdate(PackageRef),
     UpdateAll,
     CheckNow,
     OpenWindow,
     WindowReady,
     ToggleAutostart,
+    Toggle(Switch),
     UpdateSelf,
-    ToggleAutoUpdate,
-    ToggleAutoApprove,
-    ToggleUpdateOnStart,
-    ToggleSilentUpdates,
-    ToggleChocoOnePrompt,
-    ToggleWingetOnePrompt,
-    ToggleMonochromeIcon,
     OpenLog,
     OpenPatreon,
     OpenRepo,
@@ -125,13 +113,6 @@ impl Action {
             ID_WINDOW_READY => Some(Self::WindowReady),
             ID_AUTOSTART => Some(Self::ToggleAutostart),
             ID_UPDATE_SELF => Some(Self::UpdateSelf),
-            ID_AUTO_UPDATE => Some(Self::ToggleAutoUpdate),
-            ID_AUTO_APPROVE => Some(Self::ToggleAutoApprove),
-            ID_UPDATE_ON_START => Some(Self::ToggleUpdateOnStart),
-            ID_SILENT_UPDATES => Some(Self::ToggleSilentUpdates),
-            ID_CHOCO_ONE_PROMPT => Some(Self::ToggleChocoOnePrompt),
-            ID_WINGET_ONE_PROMPT => Some(Self::ToggleWingetOnePrompt),
-            ID_MONOCHROME_ICON => Some(Self::ToggleMonochromeIcon),
             ID_OPEN_LOG => Some(Self::OpenLog),
             ID_OPEN_PATREON => Some(Self::OpenPatreon),
             ID_OPEN_REPO => Some(Self::OpenRepo),
@@ -140,40 +121,22 @@ impl Action {
             ID_CLOSE_WINDOW => Some(Self::CloseWindow),
             other => Self::parse_package(other)
                 .or_else(|| Self::parse_update_many(other))
-                .or_else(|| Self::parse_source(other)),
+                .or_else(|| Self::parse_source(other))
+                .or_else(|| Switch::from_id(other).map(Self::Toggle)),
         }
     }
 
     fn parse_package(key: &str) -> Option<Self> {
         const VERBS: [(&str, PackageVerb); 6] = [
-            (UPDATE_PREFIX, |name, source| Action::Update {
-                name,
-                source,
-            }),
-            (IGNORE_PREFIX, |name, source| Action::ToggleIgnore {
-                name,
-                source,
-            }),
-            (REMOVE_PREFIX, |name, source| Action::Remove {
-                name,
-                source,
-            }),
-            (APPROVE_PREFIX, |name, source| Action::Approve {
-                name,
-                source,
-            }),
-            (DISMISS_PREFIX, |name, source| Action::Dismiss {
-                name,
-                source,
-            }),
-            (CLOSE_UPDATE_PREFIX, |name, source| Action::CloseAndUpdate {
-                name,
-                source,
-            }),
+            (UPDATE_PREFIX, Action::Update),
+            (IGNORE_PREFIX, Action::ToggleIgnore),
+            (REMOVE_PREFIX, Action::Remove),
+            (APPROVE_PREFIX, Action::Approve),
+            (DISMISS_PREFIX, Action::Dismiss),
+            (CLOSE_UPDATE_PREFIX, Action::CloseAndUpdate),
         ];
         VERBS.iter().find_map(|(prefix, build)| {
-            let reference = package_ref(key.strip_prefix(prefix)?)?;
-            Some(build(reference.name, reference.source))
+            Some(build(PackageRef::from_key(key.strip_prefix(prefix)?)?))
         })
     }
 
@@ -181,7 +144,7 @@ impl Action {
         let refs: Vec<PackageRef> = key
             .strip_prefix(UPDATE_MANY_PREFIX)?
             .split(REF_SEPARATOR)
-            .filter_map(package_ref)
+            .filter_map(PackageRef::from_key)
             .collect();
         (!refs.is_empty()).then_some(Self::UpdateMany { refs })
     }
@@ -191,17 +154,6 @@ impl Action {
             kind: SourceKind::from_label(key.strip_prefix(SOURCE_PREFIX)?)?,
         })
     }
-}
-
-fn package_ref(key: &str) -> Option<PackageRef> {
-    let (label, name) = key.split_once(':')?;
-    if name.is_empty() {
-        return None;
-    }
-    Some(PackageRef {
-        name: name.to_string(),
-        source: SourceKind::from_label(label)?,
-    })
 }
 
 struct Sections {
@@ -385,7 +337,7 @@ fn self_block(view: &View) -> Result<Submenu> {
     }
     entry.append(&PredefinedMenuItem::separator())?;
     entry.append(&CheckMenuItem::with_id(
-        ID_AUTO_UPDATE,
+        Switch::AutoUpdate.id(),
         "Auto-update Globlin",
         true,
         auto_update,
@@ -476,39 +428,31 @@ fn dots(frame: u32) -> String {
 }
 
 pub fn update_id(package: &Package) -> String {
-    format!("{UPDATE_PREFIX}{}", key_of(package))
+    format!("{UPDATE_PREFIX}{}", package.reference().key())
 }
 
 pub fn ignore_id(package: &Package) -> String {
-    format!("{IGNORE_PREFIX}{}", key_of(package))
+    format!("{IGNORE_PREFIX}{}", package.reference().key())
 }
 
 pub fn remove_id(package: &Package) -> String {
-    format!("{REMOVE_PREFIX}{}", key_of(package))
+    format!("{REMOVE_PREFIX}{}", package.reference().key())
 }
 
 pub fn source_id(kind: SourceKind) -> String {
     format!("{SOURCE_PREFIX}{}", kind.label())
 }
 
-pub fn key_of(package: &Package) -> String {
-    format!("{}:{}", package.source.label(), package.name)
-}
-
 pub fn approve_id(target: &UpdateTarget) -> String {
-    format!("{APPROVE_PREFIX}{}", target_key(target))
+    format!("{APPROVE_PREFIX}{}", target.reference().key())
 }
 
 pub fn dismiss_id(target: &UpdateTarget) -> String {
-    format!("{DISMISS_PREFIX}{}", target_key(target))
+    format!("{DISMISS_PREFIX}{}", target.reference().key())
 }
 
 pub fn close_update_id(target: &UpdateTarget) -> String {
-    format!("{CLOSE_UPDATE_PREFIX}{}", target_key(target))
-}
-
-pub fn target_key(target: &UpdateTarget) -> String {
-    format!("{}:{}", target.source.label(), target.name)
+    format!("{CLOSE_UPDATE_PREFIX}{}", target.reference().key())
 }
 
 const fn spinner_tick(frame: u32) -> char {

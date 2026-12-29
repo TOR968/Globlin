@@ -1198,7 +1198,7 @@
                 <span class="setting-label" id="monochrome-icon-label"></span>
                 <span class="setting-note">Draws the goblin in one colour that matches the system icons beside it. A dot means updates are waiting; an exclamation mark means something went wrong.</span>
               </div>
-              <button id="monochrome-icon" class="switch" type="button" aria-pressed="false" aria-labelledby="monochrome-icon-label"></button>
+              <button id="monochrome-icon" data-switch="monochrome-icon" class="switch" type="button" aria-pressed="false" aria-labelledby="monochrome-icon-label"></button>
             </div>
           </section>
 
@@ -1209,35 +1209,35 @@
                 <span class="setting-label" id="update-on-start-label">Update everything when Globlin starts</span>
                 <span class="setting-note">After the first check, runs Update all once. Ignored packages are left alone.</span>
               </div>
-              <button id="update-on-start" class="switch" type="button" aria-pressed="false" aria-labelledby="update-on-start-label"></button>
+              <button id="update-on-start" data-switch="update-on-start" class="switch" type="button" aria-pressed="false" aria-labelledby="update-on-start-label"></button>
             </div>
             <div class="setting">
               <div class="setting-text">
                 <span class="setting-label" id="silent-updates-label">Silent updates</span>
                 <span id="silent-updates-note" class="setting-note"></span>
               </div>
-              <button id="silent-updates" class="switch" type="button" aria-pressed="false" aria-labelledby="silent-updates-label"></button>
+              <button id="silent-updates" data-switch="silent-updates" class="switch" type="button" aria-pressed="false" aria-labelledby="silent-updates-label"></button>
             </div>
             <div class="setting">
               <div class="setting-text">
                 <span class="setting-label" id="auto-approve-label">Approve npm install scripts automatically</span>
                 <span class="setting-note warn">Skips the approval dialog. Any dependency’s install scripts then run without you seeing them.</span>
               </div>
-              <button id="auto-approve" class="switch" type="button" aria-pressed="false" aria-labelledby="auto-approve-label"></button>
+              <button id="auto-approve" data-switch="auto-approve" class="switch" type="button" aria-pressed="false" aria-labelledby="auto-approve-label"></button>
             </div>
-            <div id="choco-one-prompt-row" class="setting" hidden>
+            <div class="setting" hidden>
               <div class="setting-text">
                 <span class="setting-label" id="choco-one-prompt-label">One administrator prompt for all choco updates</span>
                 <span class="setting-note">Runs every choco update in a batch under a single Windows prompt. Their rows finish together when the last one is done.</span>
               </div>
-              <button id="choco-one-prompt" class="switch" type="button" aria-pressed="false" aria-labelledby="choco-one-prompt-label"></button>
+              <button id="choco-one-prompt" data-switch="choco-one-prompt" class="switch" type="button" aria-pressed="false" aria-labelledby="choco-one-prompt-label"></button>
             </div>
-            <div id="winget-one-prompt-row" class="setting" hidden>
+            <div class="setting" hidden>
               <div class="setting-text">
                 <span class="setting-label" id="winget-one-prompt-label">One administrator prompt for all winget updates</span>
                 <span class="setting-note">Runs every winget update in a batch as administrator under a single Windows prompt. Their rows finish together when the last one is done. A few installers refuse to run as administrator and then fail.</span>
               </div>
-              <button id="winget-one-prompt" class="switch" type="button" aria-pressed="false" aria-labelledby="winget-one-prompt-label"></button>
+              <button id="winget-one-prompt" data-switch="winget-one-prompt" class="switch" type="button" aria-pressed="false" aria-labelledby="winget-one-prompt-label"></button>
             </div>
           </section>
 
@@ -1270,7 +1270,7 @@
                 <span class="setting-label" id="auto-update-label">Update Globlin automatically</span>
                 <span id="auto-update-note" class="setting-note">Installs new Globlin releases in the background, verified against their signature.</span>
               </div>
-              <button id="auto-update" class="switch" type="button" aria-pressed="false" aria-labelledby="auto-update-label"></button>
+              <button id="auto-update" data-switch="auto-update" class="switch" type="button" aria-pressed="false" aria-labelledby="auto-update-label"></button>
             </div>
             <div id="self-row" class="setting" hidden>
               <div class="setting-text">
@@ -1853,6 +1853,8 @@
         return parts.join(" · ");
       };
 
+      const switches = [...document.querySelectorAll("[data-switch]")];
+
       const setSwitch = (node, on) => node.setAttribute("aria-pressed", String(on));
 
       const renderSettings = () => {
@@ -1861,15 +1863,11 @@
         el("monochrome-icon-label").textContent = snapshot.wording.monochrome_label;
         el("silent-updates-note").textContent = snapshot.wording.silent_note;
         setSwitch(el("autostart"), snapshot.autostart);
-        setSwitch(el("auto-approve"), snapshot.auto_approve);
-        setSwitch(el("update-on-start"), snapshot.update_on_start);
-        setSwitch(el("silent-updates"), snapshot.silent_updates);
-        el("choco-one-prompt-row").hidden = snapshot.choco_one_prompt === null;
-        setSwitch(el("choco-one-prompt"), Boolean(snapshot.choco_one_prompt));
-        el("winget-one-prompt-row").hidden = snapshot.winget_one_prompt === null;
-        setSwitch(el("winget-one-prompt"), Boolean(snapshot.winget_one_prompt));
-        setSwitch(el("monochrome-icon"), snapshot.monochrome_icon);
-        setSwitch(el("auto-update"), snapshot.auto_update);
+        for (const node of switches) {
+          const on = snapshot.switches[node.dataset.switch];
+          node.closest(".setting").hidden = on === undefined;
+          setSwitch(node, Boolean(on));
+        }
         el("auto-update").disabled = Boolean(snapshot.managed_by);
         el("auto-update-note").textContent = snapshot.managed_by
           ? "Installed with " + snapshot.managed_by + ", which keeps Globlin up to date."
@@ -2032,13 +2030,7 @@
       el("settings-repo").onclick = () => send("open-repo");
       el("settings-log").onclick = () => send("open-log");
       el("autostart").onclick = () => send("autostart");
-      el("auto-update").onclick = () => send("auto-update");
-      el("auto-approve").onclick = () => send("auto-approve");
-      el("update-on-start").onclick = () => send("update-on-start");
-      el("silent-updates").onclick = () => send("silent-updates");
-      el("choco-one-prompt").onclick = () => send("choco-one-prompt");
-      el("winget-one-prompt").onclick = () => send("winget-one-prompt");
-      el("monochrome-icon").onclick = () => send("monochrome-icon");
+      for (const node of switches) node.onclick = () => send(node.dataset.switch);
       el("self-update").onclick = () => send("update-self");
       el("footer-self").onclick = () => send("update-self");
       el("open-settings").onclick = () => openSettings();

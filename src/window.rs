@@ -1,8 +1,9 @@
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::config::Config;
+use crate::config::{Config, Switch, SWITCHES};
 use crate::model::{
     Activity, Batch, Blocked, Catalog, CheckStep, InUse, Package, RowState, SourceKind, Status,
     UpdateTarget, KINDS,
@@ -45,13 +46,7 @@ pub struct Snapshot {
     pub check: Vec<CheckRow>,
     pub version: &'static str,
     pub autostart: bool,
-    pub auto_update: bool,
-    pub auto_approve: bool,
-    pub update_on_start: bool,
-    pub silent_updates: bool,
-    pub choco_one_prompt: Option<bool>,
-    pub winget_one_prompt: Option<bool>,
-    pub monochrome_icon: bool,
+    pub switches: BTreeMap<&'static str, bool>,
     pub self_update: Option<String>,
     pub managed_by: Option<&'static str>,
     pub sources: Vec<SourceRow>,
@@ -137,17 +132,11 @@ pub fn snapshot(view: &View, config: &Config) -> Snapshot {
 }
 
 fn snapshot_on(view: &View, config: &Config, os: &str) -> Snapshot {
-    let (self_update, auto_update, managed_by) = match view.self_update {
-        SelfUpdate::Managed(manager) => (None, false, Some(manager.label())),
-        SelfUpdate::Own {
-            release,
-            auto_update,
-            ..
-        } => (
-            release.map(|release| release.version.to_string()),
-            auto_update,
-            None,
-        ),
+    let (self_update, managed_by) = match view.self_update {
+        SelfUpdate::Managed(manager) => (None, Some(manager.label())),
+        SelfUpdate::Own { release, .. } => {
+            (release.map(|release| release.version.to_string()), None)
+        }
     };
     let sources = source_rows(view.packages, config, os);
     Snapshot {
@@ -159,17 +148,7 @@ fn snapshot_on(view: &View, config: &Config, os: &str) -> Snapshot {
         check: check_rows(view.activity, config, os),
         version: env!("CARGO_PKG_VERSION"),
         autostart: view.autostart,
-        auto_update,
-        auto_approve: config.auto_approve_scripts,
-        update_on_start: config.update_all_on_start,
-        silent_updates: config.silent_updates,
-        choco_one_prompt: SourceKind::Choco
-            .available_on(os)
-            .then_some(config.choco_one_prompt),
-        winget_one_prompt: SourceKind::Winget
-            .available_on(os)
-            .then_some(config.winget_one_prompt),
-        monochrome_icon: config.monochrome_icon,
+        switches: switches(config, os, managed_by.is_some()),
         self_update,
         managed_by,
         packages: package_rows(view, &sources, config),
@@ -177,6 +156,17 @@ fn snapshot_on(view: &View, config: &Config, os: &str) -> Snapshot {
         batch: batch_rows(view),
         approvals: view.approvals.iter().map(approval_row).collect(),
     }
+}
+
+fn switches(config: &Config, os: &str, managed: bool) -> BTreeMap<&'static str, bool> {
+    SWITCHES
+        .into_iter()
+        .filter(|switch| switch.available_on(os))
+        .map(|switch| {
+            let overruled = managed && switch == Switch::AutoUpdate;
+            (switch.id(), config.is_on(switch) && !overruled)
+        })
+        .collect()
 }
 
 fn package_rows(view: &View, sources: &[SourceRow], config: &Config) -> Vec<Row> {
@@ -205,8 +195,9 @@ fn status_rank(status: &Status) -> u8 {
 }
 
 fn row(package: &Package, config: &Config, view: &View) -> Row {
+    let reference = package.reference();
     Row {
-        key: tray::key_of(package),
+        key: reference.key(),
         name: package.name.clone(),
         source: package.source.label(),
         current: package.current.clone(),
@@ -219,11 +210,11 @@ fn row(package: &Package, config: &Config, view: &View) -> Row {
         in_use: view
             .in_use
             .iter()
-            .find(|entry| entry.target.is(&package.name, package.source))
+            .find(|entry| entry.target.is(&reference))
             .map(in_use_tag),
         pending: view
             .queue
-            .pending(&package.name, package.source, view.activity)
+            .pending(&reference, view.activity)
             .map(Pending::label),
         update_id: tray::update_id(package),
         ignore_id: tray::ignore_id(package),
@@ -407,7 +398,7 @@ fn batch_rows(view: &View) -> Vec<BatchRow> {
 
 fn batch_row(target: &UpdateTarget, state: &'static str) -> BatchRow {
     BatchRow {
-        key: tray::target_key(target),
+        key: target.reference().key(),
         name: target.name.clone(),
         source: target.source.label(),
         from: target.from.clone(),

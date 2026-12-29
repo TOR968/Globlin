@@ -15,6 +15,7 @@ mod queue;
 mod registry;
 mod remove;
 mod selfupdate;
+mod session;
 mod source;
 mod tray;
 mod update;
@@ -30,7 +31,7 @@ use tray_icon::TrayIconEvent;
 
 use app::{App, Control};
 use check::Report;
-use model::{CheckStep, RemoveTarget};
+use model::{CheckStep, PackageRef};
 use update::{Outcome, Step};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -45,7 +46,7 @@ pub enum Message {
     Checked(Report),
     Step(Step),
     Updated(Outcome),
-    Removed { target: RemoveTarget, ok: bool },
+    Removed { target: PackageRef, ok: bool },
     Replaced(Result<semver::Version>),
 }
 
@@ -161,7 +162,7 @@ fn run(show_window: bool) -> ! {
         };
         *control_flow = match event {
             Event::NewEvents(StartCause::Init | StartCause::ResumeTimeReached { .. }) => {
-                app.on_wake();
+                app.on_wake(target);
                 ControlFlow::WaitUntil(app.next_wake())
             }
             Event::UserEvent(message) => match app.handle(message, target) {

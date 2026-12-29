@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::Batch;
+use crate::model::{Batch, SourceKind};
 
 fn target(name: &str) -> UpdateTarget {
     UpdateTarget {
@@ -10,8 +10,8 @@ fn target(name: &str) -> UpdateTarget {
     }
 }
 
-fn removal(name: &str) -> RemoveTarget {
-    RemoveTarget {
+fn removal(name: &str) -> PackageRef {
+    PackageRef {
         name: name.to_string(),
         source: SourceKind::Npm,
     }
@@ -143,12 +143,15 @@ fn pending_names_what_will_happen_to_a_package() {
     queue.push_update(vec![target("b")], Vec::new(), false, Some(&activity));
     queue.push_remove(removal("c"), Some(&activity));
 
-    let pending = |name| queue.pending(name, SourceKind::Npm, Some(&activity));
+    let pending = |name| queue.pending(&PackageRef::new(name, SourceKind::Npm), Some(&activity));
     assert_eq!(pending("a"), Some(Pending::Update));
     assert_eq!(pending("b"), Some(Pending::Update));
     assert_eq!(pending("c"), Some(Pending::Remove));
     assert_eq!(pending("d"), None);
-    assert_eq!(queue.pending("a", SourceKind::Pnpm, Some(&activity)), None);
+    assert_eq!(
+        queue.pending(&PackageRef::new("a", SourceKind::Pnpm), Some(&activity)),
+        None
+    );
 }
 
 #[test]
@@ -158,7 +161,7 @@ fn an_uninstall_outranks_an_update_for_the_same_package() {
     queue.push_remove(removal("a"), None);
 
     assert_eq!(
-        queue.pending("a", SourceKind::Npm, None),
+        queue.pending(&PackageRef::new("a", SourceKind::Npm), None),
         Some(Pending::Remove)
     );
 }

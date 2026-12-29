@@ -140,6 +140,10 @@ impl Installed {
         }
     }
 
+    pub fn reference(&self) -> PackageRef {
+        PackageRef::new(self.name.as_str(), self.source)
+    }
+
     #[must_use]
     pub fn with_available(mut self, available: Option<String>) -> Self {
         self.available = available;
@@ -194,6 +198,10 @@ pub struct Package {
 }
 
 impl Package {
+    pub fn reference(&self) -> PackageRef {
+        PackageRef::new(self.name.as_str(), self.source)
+    }
+
     pub fn latest(&self) -> Option<&str> {
         match &self.status {
             Status::Outdated { latest } => Some(latest),
@@ -203,7 +211,7 @@ impl Package {
 
     pub fn stamp(&self) -> Option<String> {
         self.latest()
-            .map(|latest| format!("{}:{}@{}", self.source.label(), self.name, latest))
+            .map(|latest| format!("{}@{latest}", self.reference().key()))
     }
 
     pub fn update_target(&self) -> Option<UpdateTarget> {
@@ -225,8 +233,12 @@ pub struct UpdateTarget {
 }
 
 impl UpdateTarget {
-    pub fn is(&self, name: &str, source: SourceKind) -> bool {
-        self.name == name && self.source == source
+    pub fn reference(&self) -> PackageRef {
+        PackageRef::new(self.name.as_str(), self.source)
+    }
+
+    pub fn is(&self, package: &PackageRef) -> bool {
+        self.name == package.name && self.source == package.source
     }
 }
 
@@ -265,10 +277,25 @@ pub struct PackageRef {
     pub source: SourceKind,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RemoveTarget {
-    pub name: String,
-    pub source: SourceKind,
+impl PackageRef {
+    pub fn new(name: impl Into<String>, source: SourceKind) -> Self {
+        Self {
+            name: name.into(),
+            source,
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        let (label, name) = key.split_once(':')?;
+        if name.is_empty() {
+            return None;
+        }
+        Some(Self::new(name, SourceKind::from_label(label)?))
+    }
+
+    pub fn key(&self) -> String {
+        format!("{}:{}", self.source.label(), self.name)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -363,7 +390,7 @@ pub enum CheckStep {
 pub enum Activity {
     Checking { step: CheckStep },
     Updating { batch: Batch },
-    Removing { target: RemoveTarget },
+    Removing { target: PackageRef },
     SelfUpdate,
 }
 

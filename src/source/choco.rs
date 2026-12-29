@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use super::{
-    find_on_path, hidden_command, listed, not_on_path, plain_name, quoted, run_listing,
+    find_on_path, hidden_command, listed, not_on_path, plain_name, quoted, resolved, run_listing,
     stdout_text, PackageSource,
 };
 use crate::model::{Installed, SourceKind};
@@ -79,13 +79,16 @@ impl PackageSource for Choco {
         let listing = run_listing(hidden_command(&self.command).args(arguments))?;
         let outdated = self.outdated_report();
         listed(
-            merge(&stdout_text(&listing), outdated.as_deref()),
+            resolved(
+                parse_listing(&stdout_text(&listing)),
+                outdated.as_deref().map(parse_outdated),
+            ),
             "choco list",
             &listing,
         )
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, _version: &str) -> Option<Command> {
         self.elevated("upgrade", &[name])
     }
 
@@ -119,22 +122,6 @@ fn major_version(raw: &str) -> Option<u64> {
         .next()?
         .parse()
         .ok()
-}
-
-fn merge(listing: &str, outdated: Option<&str>) -> Vec<Installed> {
-    let upgrades = outdated.map(parse_outdated);
-    parse_listing(listing)
-        .into_iter()
-        .map(|installed| {
-            let available = upgrades.as_ref().map(|upgrades| {
-                upgrades
-                    .get(&installed.name)
-                    .cloned()
-                    .unwrap_or_else(|| installed.version.clone())
-            });
-            installed.with_available(available)
-        })
-        .collect()
 }
 
 fn parse_listing(raw: &str) -> Vec<Installed> {

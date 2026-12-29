@@ -35,7 +35,11 @@ fn script(command: &Command) -> String {
 
 #[test]
 fn an_upgrade_asks_for_elevation_and_runs_choco_unattended() {
-    let script = script(&choco(Some("powershell")).update_command("git").unwrap());
+    let script = script(
+        &choco(Some("powershell"))
+            .update_command("git", "2.0.0")
+            .unwrap(),
+    );
 
     assert!(script.contains(
         r"Start-Process -FilePath 'C:\ProgramData\chocolatey\bin\choco.exe' -ArgumentList 'upgrade', 'git', '-y', '--no-progress'"
@@ -57,7 +61,11 @@ fn an_uninstall_asks_for_elevation_too() {
 
 #[test]
 fn a_declined_elevation_prompt_stops_the_script_instead_of_reading_as_success() {
-    let script = script(&choco(Some("powershell")).update_command("git").unwrap());
+    let script = script(
+        &choco(Some("powershell"))
+            .update_command("git", "2.0.0")
+            .unwrap(),
+    );
 
     assert!(
         script.starts_with("$ErrorActionPreference = 'Stop';"),
@@ -67,7 +75,11 @@ fn a_declined_elevation_prompt_stops_the_script_instead_of_reading_as_success() 
 
 #[test]
 fn a_pending_reboot_counts_as_a_finished_change() {
-    let script = script(&choco(Some("powershell")).update_command("git").unwrap());
+    let script = script(
+        &choco(Some("powershell"))
+            .update_command("git", "2.0.0")
+            .unwrap(),
+    );
 
     assert!(script.contains("-in 1641, 3010) { exit 0 }"), "{script}");
 }
@@ -77,19 +89,19 @@ fn a_name_that_could_break_out_of_the_script_builds_no_command() {
     let choco = choco(Some("powershell"));
 
     for name in ["git'; Remove-Item C:\\ -Recurse; '", "a b", "", "x$(y)"] {
-        assert!(choco.update_command(name).is_none(), "{name}");
+        assert!(choco.update_command(name, "2.0.0").is_none(), "{name}");
         assert!(choco.uninstall_command(name).is_none(), "{name}");
     }
 }
 
 #[test]
 fn without_powershell_there_is_no_way_to_elevate_and_no_command() {
-    assert!(choco(None).update_command("git").is_none());
+    assert!(choco(None).update_command("git", "2.0.0").is_none());
 }
 
 #[test]
 fn the_local_listing_becomes_the_installed_set() {
-    let installed = merge(LISTING, Some(""));
+    let installed = resolved(parse_listing(LISTING), Some(parse_outdated("")));
     let names: Vec<&str> = installed.iter().map(|item| item.name.as_str()).collect();
 
     assert_eq!(names, vec!["git", "nodejs", "7zip.install"]);
@@ -98,7 +110,7 @@ fn the_local_listing_becomes_the_installed_set() {
 
 #[test]
 fn the_outdated_report_supplies_the_upgrade() {
-    let installed = merge(LISTING, Some(OUTDATED));
+    let installed = resolved(parse_listing(LISTING), Some(parse_outdated(OUTDATED)));
 
     assert_eq!(installed[0].version, "2.44.0");
     assert_eq!(installed[0].available.as_deref(), Some("2.47.1"));
@@ -106,7 +118,7 @@ fn the_outdated_report_supplies_the_upgrade() {
 
 #[test]
 fn a_package_absent_from_the_outdated_report_is_resolved_to_its_own_version() {
-    let installed = merge(LISTING, Some(OUTDATED));
+    let installed = resolved(parse_listing(LISTING), Some(parse_outdated(OUTDATED)));
     let seven_zip = installed
         .iter()
         .find(|item| item.name == "7zip.install")
@@ -120,7 +132,7 @@ fn a_package_absent_from_the_outdated_report_is_resolved_to_its_own_version() {
 
 #[test]
 fn a_failed_outdated_report_leaves_every_package_unresolved_not_current() {
-    let installed = merge(LISTING, None);
+    let installed = resolved(parse_listing(LISTING), None);
 
     assert_ne!(installed, [] as [crate::model::Installed; 0]);
     assert!(installed.iter().all(|item| item.available.is_none()));
@@ -155,7 +167,10 @@ fn chocolatey_one_needs_the_local_only_flag() {
 
 #[test]
 fn empty_output_is_no_packages_rather_than_a_panic() {
-    assert_eq!(merge("", Some("")), [] as [crate::model::Installed; 0]);
+    assert_eq!(
+        resolved(parse_listing(""), Some(parse_outdated(""))),
+        [] as [crate::model::Installed; 0]
+    );
 }
 
 #[test]

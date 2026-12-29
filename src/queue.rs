@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use crate::model::{Activity, Blocked, RemoveTarget, RowState, SourceKind, UpdateTarget};
+use crate::model::{Activity, Blocked, PackageRef, RowState, UpdateTarget};
 
 pub static IDLE: Queue = Queue::new();
 
@@ -11,7 +11,7 @@ pub enum Job {
         approvals: Vec<Blocked>,
         closing: bool,
     },
-    Remove(RemoveTarget),
+    Remove(PackageRef),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,11 +61,16 @@ impl Queue {
     ) {
         let targets: Vec<UpdateTarget> = targets
             .into_iter()
-            .filter(|target| !self.updates(&target.name, target.source, activity))
+            .filter(|target| {
+                let package = target.reference();
+                let approved = approvals.iter().any(|entry| entry.target.is(&package));
+                approved || !self.updates(&package, activity)
+            })
             .collect();
         if targets.is_empty() {
             return;
         }
+        self.withdraw(&approvals);
         self.jobs.push_back(Job::Update {
             targets,
             approvals,
@@ -73,8 +78,25 @@ impl Queue {
         });
     }
 
-    pub fn push_remove(&mut self, target: RemoveTarget, activity: Option<&Activity>) {
-        if self.removes(&target.name, target.source, activity) {
+    fn withdraw(&mut self, approved: &[Blocked]) {
+        let replaced = |target: &UpdateTarget| {
+            let package = target.reference();
+            approved.iter().any(|entry| entry.target.is(&package))
+        };
+        self.jobs.retain_mut(|job| match job {
+            Job::Update {
+                targets, approvals, ..
+            } => {
+                targets.retain(|target| !replaced(target));
+                approvals.retain(|entry| !replaced(&entry.target));
+                !targets.is_empty()
+            }
+            Job::Remove(_) => true,
+        });
+    }
+
+    pub fn push_remove(&mut self, target: PackageRef, activity: Option<&Activity>) {
+        if self.removes(&target, activity) {
             return;
         }
         self.jobs.push_back(Job::Remove(target));
@@ -105,26 +127,21 @@ impl Queue {
         })
     }
 
-    pub fn pending(
-        &self,
-        name: &str,
-        source: SourceKind,
-        activity: Option<&Activity>,
-    ) -> Option<Pending> {
-        if self.removes(name, source, activity) {
+    pub fn pending(&self, package: &PackageRef, activity: Option<&Activity>) -> Option<Pending> {
+        if self.removes(package, activity) {
             Some(Pending::Remove)
-        } else if self.updates(name, source, activity) {
+        } else if self.updates(package, activity) {
             Some(Pending::Update)
         } else {
             None
         }
     }
 
-    fn updates(&self, name: &str, source: SourceKind, activity: Option<&Activity>) -> bool {
+    fn updates(&self, package: &PackageRef, activity: Option<&Activity>) -> bool {
         let running = match activity {
             Some(Activity::Updating { batch }) => {
                 batch.targets.iter().enumerate().any(|(position, target)| {
-                    target.is(name, source)
+                    target.is(package)
                         && matches!(
                             batch.state_of(position),
                             RowState::Active | RowState::Queued
@@ -133,18 +150,19 @@ impl Queue {
             }
             _ => false,
         };
-        running || self.queued_updates().any(|target| target.is(name, source))
+        running || self.queued_updates().any(|target| target.is(package))
     }
 
-    fn removes(&self, name: &str, source: SourceKind, activity: Option<&Activity>) -> bool {
+    pub fn removes(&self, package: &PackageRef, activity: Option<&Activity>) -> bool {
         let running = matches!(
             activity,
-            Some(Activity::Removing { target }) if target.name == name && target.source == source
+            Some(Activity::Removing { target }) if target == package
         );
         running
-            || self.jobs.iter().any(|job| {
-                matches!(job, Job::Remove(target) if target.name == name && target.source == source)
-            })
+            || self
+                .jobs
+                .iter()
+                .any(|job| matches!(job, Job::Remove(target) if target == package))
     }
 }
 

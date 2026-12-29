@@ -123,10 +123,9 @@ fn go_removes_its_binaries_itself_instead_of_through_a_command() {
         command: PathBuf::from("globlin-test-no-such-go"),
     };
 
-    assert!(go
-        .remove_directly("golang.org/x/tools/gopls")
-        .unwrap()
-        .is_err());
+    let report = go.remove("golang.org/x/tools/gopls").unwrap_err();
+
+    assert!(report.starts_with("removing golang.org/x/tools/gopls via go failed: "));
 }
 
 #[test]
@@ -161,7 +160,10 @@ fn the_go_update_command_installs_the_package_at_latest() {
     };
 
     assert_eq!(
-        arguments(&go.update_command("golang.org/x/tools/gopls").unwrap()),
+        arguments(
+            &go.update_command("golang.org/x/tools/gopls", "2.0.0")
+                .unwrap()
+        ),
         vec!["install", "golang.org/x/tools/gopls@latest"]
     );
 }

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -6,13 +6,14 @@ use std::process::{Command, Output};
 use serde::Deserialize;
 
 use crate::config::Config;
-use crate::model::{BlockedScript, Installed, Refusal, SourceKind, KINDS};
+use crate::model::{BlockedScript, Installed, SourceKind, KINDS};
 use crate::process;
 use crate::{platform, Result};
 
 mod brew;
 mod bun;
 mod cargo;
+pub mod change;
 mod choco;
 mod dotnet;
 mod gem;
@@ -44,44 +45,36 @@ pub use uv::Uv;
 pub use winget::Winget;
 pub use yarn::Yarn;
 
+use change::Trouble;
+
 pub trait PackageSource {
     fn kind(&self) -> SourceKind;
 
     fn installed(&self) -> Result<Vec<Installed>>;
 
-    fn update_command(&self, name: &str) -> Option<Command>;
-
-    fn update_to(&self, name: &str, _version: &str) -> Option<Command> {
-        self.update_command(name)
-    }
+    fn update_command(&self, name: &str, version: &str) -> Option<Command>;
 
     fn update_together(&self, _names: &[&str]) -> Option<Command> {
         None
     }
 
-    fn uninstall_command(&self, name: &str) -> Option<Command>;
-
-    fn remove_directly(&self, _name: &str) -> Option<Result<()>> {
+    fn uninstall_command(&self, _name: &str) -> Option<Command> {
         None
     }
 
-    fn blocked_scripts(&self, _stderr: &str) -> Option<Vec<BlockedScript>> {
-        None
+    fn remove(&self, name: &str) -> std::result::Result<(), String> {
+        change::remove(self.uninstall_command(name), name, self.kind())
     }
 
-    fn refusal(&self, _output: &Output) -> Option<Refusal> {
+    fn trouble(&self, _output: &Output, _name: &str) -> Option<Trouble> {
         None
-    }
-
-    fn refusal_of(&self, output: &Output, _name: &str) -> Option<Refusal> {
-        self.refusal(output)
     }
 
     fn running(&self, _name: &str) -> Vec<String> {
         Vec::new()
     }
 
-    fn close_running(&self, name: &str) -> Result<Option<Command>> {
+    fn with_programs_closed(&self, name: &str, _change: &mut dyn FnMut()) -> Result<()> {
         Err(format!("{name}: {} cannot close programs", self.kind().label()).into())
     }
 
@@ -200,6 +193,22 @@ pub(crate) fn listed<T>(rows: Vec<T>, command: &str, output: &Output) -> Result<
         return Err(silent_listing(command, output).into());
     }
     Ok(rows)
+}
+
+pub(crate) fn resolved(
+    installed: Vec<Installed>,
+    upgrades: Option<HashMap<String, String>>,
+) -> Vec<Installed> {
+    let Some(upgrades) = upgrades else {
+        return installed;
+    };
+    installed
+        .into_iter()
+        .map(|item| {
+            let available = upgrades.get(&item.name).unwrap_or(&item.version).clone();
+            item.with_available(Some(available))
+        })
+        .collect()
 }
 
 pub(crate) fn silent_listing(command: &str, output: &Output) -> String {

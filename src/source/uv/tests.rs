@@ -48,7 +48,7 @@ fn an_entrypoint_whose_name_starts_with_v_is_still_not_a_tool() {
 #[test]
 fn a_tool_missing_from_the_outdated_report_is_still_listed_because_that_report_omits_current_tools()
 {
-    let installed = merge(LISTING, Some(OUTDATED));
+    let installed = resolved(parse_listing(LISTING), Some(parse_upgrades(OUTDATED)));
     let posting = installed
         .iter()
         .find(|item| item.name == "posting")
@@ -60,14 +60,14 @@ fn a_tool_missing_from_the_outdated_report_is_still_listed_because_that_report_o
 
 #[test]
 fn uv_reports_the_upgrade_itself_so_pypi_is_never_asked() {
-    let installed = merge(LISTING, Some(OUTDATED));
+    let installed = resolved(parse_listing(LISTING), Some(parse_upgrades(OUTDATED)));
 
     assert_eq!(installed[0].available.as_deref(), Some("0.16.7"));
 }
 
 #[test]
 fn a_latest_marker_behind_other_annotations_is_still_found() {
-    let installed = merge(LISTING, Some(OUTDATED));
+    let installed = resolved(parse_listing(LISTING), Some(parse_upgrades(OUTDATED)));
 
     assert_eq!(installed[2].version, "2.1.2");
     assert_eq!(installed[2].available.as_deref(), Some("2.2.0"));
@@ -75,7 +75,7 @@ fn a_latest_marker_behind_other_annotations_is_still_found() {
 
 #[test]
 fn a_failed_outdated_report_leaves_every_tool_unresolved_rather_than_current() {
-    assert!(merge(LISTING, None)
+    assert!(resolved(parse_listing(LISTING), None)
         .iter()
         .all(|item| item.available.is_none()));
 }
@@ -96,7 +96,7 @@ fn the_uv_update_command_upgrades_the_named_tool() {
     };
 
     assert_eq!(
-        arguments(&uv.update_command("ruff").unwrap()),
+        arguments(&uv.update_command("ruff", "2.0.0").unwrap()),
         vec!["tool", "upgrade", "ruff"]
     );
 }

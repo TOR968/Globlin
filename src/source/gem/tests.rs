@@ -46,21 +46,21 @@ fn the_local_gems_banner_is_not_a_gem() {
 
 #[test]
 fn the_outdated_report_supplies_the_upgrade() {
-    let installed = merge(LISTING, Some(OUTDATED));
+    let installed = resolved(parse_listing(LISTING), Some(parse_outdated(OUTDATED)));
 
     assert_eq!(installed[2].available.as_deref(), Some("13.3.0"));
 }
 
 #[test]
 fn a_gem_absent_from_a_successful_outdated_report_resolves_to_its_own_version() {
-    let installed = merge(LISTING, Some(OUTDATED));
+    let installed = resolved(parse_listing(LISTING), Some(parse_outdated(OUTDATED)));
 
     assert_eq!(installed[0].available.as_deref(), Some("2.5.11"));
 }
 
 #[test]
 fn a_failed_outdated_report_leaves_every_gem_unresolved_rather_than_current() {
-    assert!(merge(LISTING, None)
+    assert!(resolved(parse_listing(LISTING), None)
         .iter()
         .all(|item| item.available.is_none()));
 }
@@ -152,7 +152,7 @@ fn a_directory_the_user_owns_is_writable() {
 #[test]
 fn an_update_goes_to_the_user_directory_when_the_gem_home_cannot_be_written() {
     assert_eq!(
-        arguments(&gem(true).update_command("rake").unwrap()),
+        arguments(&gem(true).update_command("rake", "2.0.0").unwrap()),
         vec!["update", "rake", "--user-install"]
     );
 }
@@ -162,7 +162,7 @@ fn the_gem_update_command_updates_the_named_gem() {
     let gem = gem(false);
 
     assert_eq!(
-        arguments(&gem.update_command("rake").unwrap()),
+        arguments(&gem.update_command("rake", "2.0.0").unwrap()),
         vec!["update", "rake"]
     );
 }

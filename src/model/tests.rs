@@ -261,9 +261,9 @@ fn an_update_target_is_identified_by_name_and_source_together() {
         to: "2.0.0".to_string(),
     };
 
-    assert!(target.is("vite", SourceKind::Npm));
-    assert!(!target.is("vite", SourceKind::Pnpm));
-    assert!(!target.is("vitest", SourceKind::Npm));
+    assert!(target.is(&PackageRef::new("vite", SourceKind::Npm)));
+    assert!(!target.is(&PackageRef::new("vite", SourceKind::Pnpm)));
+    assert!(!target.is(&PackageRef::new("vitest", SourceKind::Npm)));
 }
 
 #[test]

@@ -322,31 +322,6 @@ fn a_batch_can_mix_a_blocked_target_and_a_failed_one() {
     assert_eq!(outcome.blocked[0].target.name, "koffi");
 }
 
-struct NoScriptsSource;
-
-impl PackageSource for NoScriptsSource {
-    fn kind(&self) -> SourceKind {
-        SourceKind::Cargo
-    }
-
-    fn installed(&self) -> crate::Result<Vec<Installed>> {
-        Ok(Vec::new())
-    }
-
-    fn update_command(&self, _name: &str) -> Option<std::process::Command> {
-        None
-    }
-
-    fn uninstall_command(&self, _name: &str) -> Option<std::process::Command> {
-        None
-    }
-}
-
-#[test]
-fn a_source_without_its_own_policy_reports_no_blocked_scripts_by_default() {
-    assert_eq!(NoScriptsSource.blocked_scripts(""), None);
-}
-
 #[test]
 fn an_approval_that_cannot_be_saved_fails_every_target_without_running_it() {
     let fake = UnrunnableNpm::new("approval");
@@ -488,23 +463,6 @@ fn updating_a_package_leaves_its_namesake_from_another_source_outdated() {
 }
 
 #[test]
-fn a_failure_report_names_both_versions_and_the_source() {
-    let output = std::process::Output {
-        status: std::process::ExitStatus::default(),
-        stdout: Vec::new(),
-        stderr: Vec::new(),
-    };
-    let report = describe_failure(&target("prettier"), &output);
-
-    assert!(
-        report.contains("prettier 1.0.0 → 2.0.0 via npm"),
-        "{report}"
-    );
-    assert!(report.contains("--- stdout ---"), "{report}");
-    assert!(report.contains("--- stderr ---"), "{report}");
-}
-
-#[test]
 fn a_batch_where_every_target_was_blocked_changed_nothing_worth_rechecking() {
     let outcome = Outcome {
         blocked: vec![blocked("alpha", SourceKind::Npm)],
@@ -640,7 +598,7 @@ impl PackageSource for SharedRunSource {
         Ok(Vec::new())
     }
 
-    fn update_command(&self, _name: &str) -> Option<std::process::Command> {
+    fn update_command(&self, _name: &str, _version: &str) -> Option<std::process::Command> {
         None
     }
 
@@ -681,8 +639,7 @@ fn a_lone_target_without_one_prompt_runs_its_own_command() {
 fn refused(refusal: Refusal) -> Result<(), Failure> {
     Err(Failure {
         details: format!("{refusal:?}\n"),
-        blocked: None,
-        refusal: Some(refusal),
+        trouble: Some(Trouble::Refused(refusal)),
         programs: Vec::new(),
     })
 }
@@ -698,7 +655,7 @@ impl PackageSource for RunningSource {
         Ok(Vec::new())
     }
 
-    fn update_command(&self, _name: &str) -> Option<std::process::Command> {
+    fn update_command(&self, _name: &str, _version: &str) -> Option<std::process::Command> {
         None
     }
 
@@ -726,7 +683,7 @@ fn a_failed_update_whose_programs_are_running_becomes_in_use_with_their_names() 
     let Err(failure) = &results[0] else {
         panic!("the update had no command, so it cannot have succeeded");
     };
-    assert_eq!(failure.refusal, Some(Refusal::InUse));
+    assert_eq!(failure.trouble, Some(Trouble::Refused(Refusal::InUse)));
     assert_eq!(failure.programs, vec!["bash", "bash"]);
 }
 
@@ -739,7 +696,7 @@ fn a_failed_update_with_nothing_running_stays_an_ordinary_failure() {
     let Err(failure) = &results[0] else {
         panic!("the update had no command, so it cannot have succeeded");
     };
-    assert_eq!(failure.refusal, None);
+    assert_eq!(failure.trouble, None);
     assert_eq!(failure.programs, [] as [String; 0]);
 }
 
@@ -747,7 +704,7 @@ fn a_failed_update_with_nothing_running_stays_an_ordinary_failure() {
 fn an_in_use_target_is_skipped_and_handed_to_the_window_with_its_programs() {
     let targets = vec![sourced("Git.Git", SourceKind::Winget)];
     let in_use = Failure {
-        refusal: Some(Refusal::InUse),
+        trouble: Some(Trouble::Refused(Refusal::InUse)),
         programs: vec!["bash".to_string()],
         ..Failure::from("in use\n".to_string())
     };
@@ -794,7 +751,7 @@ fn an_in_use_entry_is_replaced_when_reported_again_and_dropped_once_updated() {
 fn an_update_that_needed_a_password_is_skipped_not_failed() {
     let targets = vec![sourced("microsoft-openjdk@21", SourceKind::Brew)];
     let refused = Failure {
-        refusal: Some(Refusal::NeedsPassword),
+        trouble: Some(Trouble::Refused(Refusal::NeedsPassword)),
         ..Failure::from("sudo: a terminal is required\n".to_string())
     };
 
@@ -1001,98 +958,6 @@ fn a_batch_with_nothing_to_report_raises_no_notification() {
 }
 
 #[test]
-fn after_a_shared_run_a_package_counts_as_updated_only_if_its_version_moved() {
-    let group = vec![
-        sourced("git", SourceKind::Choco),
-        sourced("nodejs", SourceKind::Choco),
-        sourced("7zip", SourceKind::Choco),
-    ];
-    let listing = vec![
-        Installed::new("git", "2.0.0", SourceKind::Choco),
-        Installed::new("nodejs", "1.0.0", SourceKind::Choco),
-    ];
-
-    assert_eq!(
-        changed_versions(&group, Some(&listing), false),
-        vec![true, false, false]
-    );
-}
-
-#[test]
-fn a_second_install_under_the_same_id_does_not_count_as_the_version_moving() {
-    let group = vec![sourced("XPFMMJNL4WBKMP", SourceKind::Winget)];
-    let listing = vec![
-        Installed::new("XPFMMJNL4WBKMP", "3.5.262.0", SourceKind::Winget),
-        Installed::new("XPFMMJNL4WBKMP", "1.0.0", SourceKind::Winget),
-    ];
-
-    assert_eq!(changed_versions(&group, Some(&listing), false), vec![false]);
-}
-
-#[test]
-fn when_the_listing_cannot_be_read_the_exit_code_decides_for_the_whole_group() {
-    let group = vec![
-        sourced("git", SourceKind::Choco),
-        sourced("nodejs", SourceKind::Choco),
-    ];
-
-    assert_eq!(changed_versions(&group, None, true), vec![true, true]);
-    assert_eq!(changed_versions(&group, None, false), vec![false, false]);
-}
-
-#[test]
-fn a_group_that_could_not_run_logs_its_reason_once_and_fails_every_member() {
-    let group = vec![
-        sourced("git", SourceKind::Choco),
-        sourced("nodejs", SourceKind::Choco),
-    ];
-
-    let results = fail_group(&group, "choco: no shell\n".to_string());
-    let details: Vec<String> = results
-        .into_iter()
-        .map(|result| result.err().unwrap().details)
-        .collect();
-
-    assert_eq!(
-        details,
-        vec!["choco: no shell\n".to_string(), String::new()]
-    );
-}
-
-#[test]
-fn in_a_shared_run_every_unchanged_member_carries_its_own_refusal() {
-    let results = group_results(
-        vec![false, true, false, false],
-        "winget: not applicable\n",
-        vec![
-            Some(Refusal::NotApplicable),
-            None,
-            Some(Refusal::NotApplicable),
-            None,
-        ],
-    );
-
-    let refusals: Vec<Option<Option<Refusal>>> = results
-        .iter()
-        .map(|result| result.as_ref().err().map(|failure| failure.refusal))
-        .collect();
-    assert_eq!(
-        refusals,
-        vec![
-            Some(Some(Refusal::NotApplicable)),
-            None,
-            Some(Some(Refusal::NotApplicable)),
-            Some(None)
-        ]
-    );
-    assert_eq!(
-        results[0].as_ref().err().unwrap().details,
-        "winget: not applicable\n"
-    );
-    assert_eq!(results[2].as_ref().err().unwrap().details, "");
-}
-
-#[test]
 fn busy_members_of_a_shared_run_are_retried_together_under_one_more_prompt() {
     let targets = vec![
         sourced("Epic", SourceKind::Winget),
@@ -1120,22 +985,6 @@ fn busy_members_of_a_shared_run_are_retried_together_under_one_more_prompt() {
     assert_eq!(outcome.updated.len(), 3);
 }
 
-#[test]
-fn a_shared_runs_log_goes_to_a_failure_that_is_recorded_now_not_to_one_waiting_for_its_retry() {
-    let details = |refusals: Vec<Option<Refusal>>| -> Vec<String> {
-        group_results(vec![false; refusals.len()], "log\n", refusals)
-            .into_iter()
-            .map(|result| result.unwrap_err().details)
-            .collect()
-    };
-
-    assert_eq!(details(vec![Some(Refusal::Busy), None]), ["", "log\n"]);
-    assert_eq!(
-        details(vec![Some(Refusal::Busy), Some(Refusal::Busy)]),
-        ["log\n", ""]
-    );
-}
-
 struct PickySource;
 
 impl PackageSource for PickySource {
@@ -1147,7 +996,7 @@ impl PackageSource for PickySource {
         Ok(Vec::new())
     }
 
-    fn update_command(&self, name: &str) -> Option<std::process::Command> {
+    fn update_command(&self, name: &str, _version: &str) -> Option<std::process::Command> {
         (name != "Odd&Id").then(|| {
             let mut command = std::process::Command::new(std::env::current_exe().unwrap());
             command.arg("--list");
@@ -1188,7 +1037,7 @@ fn an_uninstalled_package_leaves_no_approval_or_running_program_behind() {
     forget(
         &mut approvals,
         &mut in_use,
-        &RemoveTarget {
+        &PackageRef {
             name: "gone".to_string(),
             source: SourceKind::Npm,
         },
@@ -1196,4 +1045,67 @@ fn an_uninstalled_package_leaves_no_approval_or_running_program_behind() {
 
     assert_eq!(approvals, [blocked("gone", SourceKind::Pnpm)]);
     assert_eq!(in_use, []);
+}
+
+struct ClosingSource {
+    closes: bool,
+    log: Mutex<Vec<&'static str>>,
+}
+
+impl PackageSource for std::sync::Arc<ClosingSource> {
+    fn kind(&self) -> SourceKind {
+        SourceKind::Winget
+    }
+
+    fn installed(&self) -> crate::Result<Vec<Installed>> {
+        Ok(Vec::new())
+    }
+
+    fn update_command(&self, _name: &str, _version: &str) -> Option<std::process::Command> {
+        None
+    }
+
+    fn with_programs_closed(&self, _name: &str, change: &mut dyn FnMut()) -> crate::Result<()> {
+        if !self.closes {
+            return Err("access denied".into());
+        }
+        self.log.lock().unwrap().push("closed");
+        change();
+        self.log.lock().unwrap().push("started again");
+        Ok(())
+    }
+}
+
+fn closed_update(closes: bool) -> (Outcome, Vec<&'static str>) {
+    let source = std::sync::Arc::new(ClosingSource {
+        closes,
+        log: Mutex::default(),
+    });
+    let sources: Vec<Box<dyn PackageSource>> = vec![Box::new(std::sync::Arc::clone(&source))];
+    let git = sourced("Git.Git", SourceKind::Winget);
+    let outcome = update_closed(&sources, &git, || {
+        source.log.lock().unwrap().push("updated");
+        Outcome {
+            updated: vec![git.clone()],
+            ..Outcome::default()
+        }
+    });
+    let log = source.log.lock().unwrap().clone();
+    (outcome, log)
+}
+
+#[test]
+fn close_and_update_runs_the_update_between_closing_and_starting_again() {
+    let (outcome, log) = closed_update(true);
+
+    assert_eq!(log, ["closed", "updated", "started again"]);
+    assert_eq!(outcome.updated, [sourced("Git.Git", SourceKind::Winget)]);
+}
+
+#[test]
+fn programs_that_cannot_be_closed_fail_the_update_without_running_it() {
+    let (outcome, log) = closed_update(false);
+
+    assert_eq!(log, [] as [&str; 0]);
+    assert_eq!(outcome.failed, ["Git.Git"]);
 }

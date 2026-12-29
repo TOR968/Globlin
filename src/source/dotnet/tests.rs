@@ -83,7 +83,7 @@ fn the_dotnet_update_command_updates_the_global_tool() {
     };
 
     assert_eq!(
-        arguments(&dotnet.update_command("dotnetsay").unwrap()),
+        arguments(&dotnet.update_command("dotnetsay", "2.0.0").unwrap()),
         vec!["tool", "update", "--global", "dotnetsay"]
     );
 }

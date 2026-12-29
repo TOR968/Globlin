@@ -9,14 +9,16 @@ pipeline, and the self-update mechanics in full.
 | Module | Responsibility |
 |---|---|
 | `main.rs` | the `tao` event loop and nothing else |
-| `app.rs` | wiring: dispatches menu actions, spawns workers, owns the frame counter |
+| `app.rs` | wiring: performs the effects `Session` returns, spawns workers, owns the tray, the window and the frame counter |
+| `session.rs` | the job lifecycle: what every click and worker message changes, and what happens next |
+| `queue.rs` | the jobs waiting behind the running one |
 | `check.rs` | the read path — what is installed, what is behind |
 | `update.rs` | the write path — runs updates, announces progress per package |
 | `notice.rs` | decides whether an update set is worth a notification, and what it should say |
 | `progress.rs` | the asymptotic creep, the batch's overall level and the 8-cell bar |
 | `registry.rs` | every remote catalog: npm dist-tags, PyPI feeds, crates.io, NuGet and the PowerShell Gallery |
 | `selfupdate.rs` | the app's own release lookup, download, verification and swap |
-| `source/` | `PackageSource` trait plus one adapter per package manager, fourteen in all |
+| `source/` | `PackageSource` trait plus one adapter per package manager, sixteen in all; `change.rs` runs an update or an uninstall through one |
 | `tray/` | `mod.rs` owns the tray handle; `menu.rs` builds the short menu, every label and every action id |
 | `window/` | the package list: `window.rs` builds the snapshot, `shell.rs` owns the WebView2 window, `ui.html` is the page |
 | `icon/` | `render.rs` draws the states, `ico.rs` writes the container |
@@ -191,7 +193,7 @@ rest, and the elevation is left to Windows' own prompt:
   on.
 - **`choco_one_prompt` puts the whole batch under one prompt.** `update::jobs` folds every choco target
   into the job at the first choco target's position (other sources stay one job per target), and
-  `update::apply_together` runs `PackageSource::update_together` — for choco, the same `Start-Process
+  `change::apply_together` runs `PackageSource::update_together` — for choco, the same `Start-Process
   -Verb RunAs` script with every name in `-ArgumentList`, so `choco upgrade a b c -y` — once. The batch
   marks the first choco row running and finishes all of them together. Which ones actually updated is
   read back afterwards, not from the run: the elevated process's output is out of reach, and having it
@@ -223,7 +225,7 @@ rest, and the elevation is left to Windows' own prompt:
   when no listed row with its id still carries the old version, because winget can list two installs
   under one id (ClickUp's Store build beside its desktop build) and the untouched one would otherwise
   read as an update. A member whose version did not move takes its own refusal (below), through
-  `PackageSource::refusal_of` and `update::group_results`: the elevated process's stdout never reaches
+  `PackageSource::trouble` and `change::group_results`: the elevated process's stdout never reaches
   Globlin, so the inner script appends `<id> <exit code>` per package to `winget-codes.txt` in
   `platform::data_dir()`, and the unelevated PowerShell prints that file after `-Wait` and deletes it.
   An id missing from that output (a declined prompt, an inner script that died) falls back to the
@@ -251,15 +253,15 @@ rest, and the elevation is left to Windows' own prompt:
   pull the binary out from under it, and a winget-owned Globlin is upgraded by winget outside the app.
   `winget::to_installed` skips any row whose display name is exactly `Globlin`.
 
-go is still the one source without an uninstall command: `Go::uninstall_command` is `None`, and `Go`
-implements `PackageSource::remove_directly`, which `remove::apply` tries before the command path. It finds
+go is still the one source without an uninstall command: `Go` leaves `uninstall_command` at its default `None` and
+implements `PackageSource::remove` itself instead of using the default, which runs that command. It finds
 the binary with `go version -m <bin dir>` (the untagged header line of each block carries the file path),
 matches it by package path and deletes that file, refusing any file whose parent is not the Go bin
 directory.
 
 ### Refusals that are not failures
 
-`PackageSource::refusal` reads a failed update's exit code; only winget implements it, through
+`PackageSource::trouble` says why a command failed; winget reads the exit code through
 `winget::refusal_for`. These codes are not a broken update:
 
 - `0x8A15002B` (`APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE`) — the catalog has a newer version, but
@@ -278,14 +280,14 @@ directory.
 **In use, and Close & update.** Most installer failures carry no code that says "a program is running" —
 Git for Windows' installer sees its own `bash.exe` (VS Code terminals, Claude Code sessions), defaults
 its suppressed *Retry/Cancel* box to Cancel and exits 1, which winget reports as the generic
-`0x8A150006`. So after any winget failure that is not another refusal, `update::in_use` asks
+`0x8A150006`. So after any winget failure that is not another refusal, `change::in_use` asks
 `PackageSource::running`: `Winget::location` reads `Installed Location:` from `winget list --id <id>
 --exact --details` (winget 1.29), and PowerShell lists every process whose `Path` starts with that
 folder plus every running service whose `PathName` does (`<name> (service)`). Services matter for
 MSIX: ChatGPT's package installs `CodexSandboxService.OpenAI.Codex` (Auto), which keeps the old version
 in use, so registering the new one fails with `0x80073D02` — and winget still exits 0. A service runs
 as SYSTEM, so its process `Path` is unreadable unelevated; `Win32_Service.PathName` is not. Any hit turns the failure into `Refusal::InUse` with the process names, which land in
-`Outcome.in_use`; `App.in_use` keeps them (`update::settle_in_use`) and the window's row shows *in use:
+`Outcome.in_use`; `Session.in_use` keeps them (`update::settle_in_use`) and the window's row shows *in use:
 bash ×9* with **Close & update** in place of **Update**. It is asked only after a failure, never before
 an update: Teams and Obsidian update fine while running, and a pre-check would cost a winget call per
 package. The trade-off is a real failure that happens while the program is open reads *in use*; its log
@@ -320,7 +322,7 @@ remembered. For an MSIX package the folder carries the version (`…_1.2.3.0_x64
 the update, so a root process whose executable is an `Application` in the package manifest is
 remembered as `shell:AppsFolder\<PackageFamilyName>!<Id>` instead, window or not, because a packaged
 app is activated by `svchost`/`sihost`, never by Explorer, and often sits in the tray. After the update
-— whether it succeeded or not — `update::close_and_run` runs `Start-Process` for each, unelevated, with
+— whether it succeeded or not — `Winget::with_programs_closed` runs `Start-Process` for each, unelevated, with
 the arguments from its `Win32_Process.CommandLine` (the first token, quoted or not, is the program
 itself and is dropped), so a tray app the Run key started with `--hidden` comes back hidden. A path
 gone after the update — Squirrel's `app-1.0.9\Discord.exe` becoming `app-1.0.10\` — is looked up by
@@ -508,7 +510,7 @@ still runs and corrects any package whose manager installed something other than
 
 **A check names the source it is reading.** `check::run` takes an `announce` callback; `collect` calls it
 with `CheckStep::Listing(kind)` before each source's `installed()`, and with `CheckStep::Asking` once
-listing is done and the registry lookups start. `start_check` begins at `CheckStep::Starting`, so the
+listing is done and the registry lookups start. `Session::check` begins at `CheckStep::Starting`, so the
 self-update lookup that runs before listing is not mistaken for the registry phase. The worker forwards
 it as `Message::Checking`, which only rewrites `Activity::Checking { step }` — no render, because the
 next animation frame re-texts the header and the window's `tick` carries the headline and the check
@@ -516,12 +518,12 @@ rows. `tray::headline` reads *Checking winget…*, *Updating skills via
 npx…* for skills (its listing is the CLI's update), and *Checking for updates…* otherwise. Sources are
 listed one after another, so the name is always the one actually running.
 
-**A click while something runs is queued, never refused.** `App.queue` (`queue.rs`) holds the jobs asked
-for while `activity` is `Some`: `start_update`, `start_remove` and `start_self_update` push onto it instead
-of returning early, and `start_check` sets a flag. The one exception is *Check now* during a check: that
-check is already the answer, so `start_check` drops the request, and the window's button and the tray
+**A click while something runs is queued, never refused.** `Session.queue` (`queue.rs`) holds the jobs asked
+for while `activity` is `Some`: `Session::update`, `remove` and `update_self` push onto it instead
+of returning early, and `check` sets a flag. The one exception is *Check now* during a check: that
+check is already the answer, so `check` drops the request, and the window's button and the tray
 item are disabled while `Activity::Checking` runs (`Snapshot.checking`, also carried by `Tick`) instead
-of looking clickable and doing nothing. During an update it stays enabled and queues the re-check. Every terminal message — `on_checked`, `on_updated`, `on_removed`, `on_replaced` —
+of looking clickable and doing nothing. During an update it stays enabled and queues the re-check. Every terminal message — `on_checked`, `on_updated`, `on_removed`, `on_awaiting_restart`, `on_self_update_failed` —
 ends in `run_next`, which starts queued jobs in the order they were asked for, then a waiting self-update,
 then the re-check. So the follow-up check after an update or an uninstall runs once, after the last
 queued job, not between each. `push_update` drops a target still waiting or running in the batch (a row
@@ -558,6 +560,13 @@ the fixed `PATREON_URL` in `app.rs` to `platform::open_in_shell` (`explorer`, `o
 which pass a URL to the default browser). *GitHub* and *View on GitHub* do the same with `open-repo`
 and `REPO_URL`, which is `Cargo.toml`'s `repository`. The page never names the URL, so no message it posts can make
 Globlin open an address of its choosing.
+
+**An uninstall wins over an update of the same package.** `Session::start_update`, which every manual and
+automatic update goes through, drops a target whose uninstall is running or queued (an approval it carried
+goes back to `Session.approvals`, in case the uninstall fails), and `on_removed` takes the package out of the list at once instead of waiting for the
+follow-up check. Without both, *Update all* during an uninstall queued the package behind it, and
+`npm install -g` put it back. An approval, on the other hand, is never dropped: when its package already
+waits in the queue as a plain update, the approved job replaces that one.
 
 #### Window decisions
 
@@ -798,11 +807,11 @@ For a tray application that is not a cost worth a false positive. Do not
 reintroduce the size-tuned settings without re-running the comparison; the numbers above are the baseline
 to beat.
 
-**`panic = "abort"` is not free to restore, for a reason unrelated to scanning.** `App` sets
+**`panic = "abort"` is not free to restore, for a reason unrelated to scanning.** `Session` sets
 `activity = Some(..)` on the main thread before spawning a worker, and clears it only when the worker's
-terminal `Message` arrives (`app.rs:170`, cleared at `app.rs:312`). Under `abort` a panic in a worker
+terminal `Message` arrives (`Session::on_checked` and the other terminal handlers). Under `abort` a panic in a worker
 takes the process down — loud, and obvious to the user. Under unwind it kills only that thread: the
-message is never sent, `activity` stays `Some` forever, every `start_*` only adds to `App.queue` from
+message is never sent, `activity` stays `Some` forever, every `start_*` only adds to `Session.queue` from
 then on, and `next_wake` stays pinned at `now + 120 ms`, so the app spins at 8 fps doing nothing
 until it is killed. A silent permanent hang is worse than a crash. The exposure is small — the only
 `unwrap` outside tests and `icon/` writes to a `String` and cannot fail — but if `panic = "abort"` is ever
@@ -825,7 +834,7 @@ Things about the environment the code has to work around, all verified rather th
   real Mac, *Update all* upgraded Homebrew's `ruby` mid-batch, `brew link` failed on a conflicting `erb`,
   `/opt/homebrew/bin/gem` vanished, and every gem update queued after it failed with
   `could not run gem: No such file or directory`. `model::in_update_order` (applied in
-  `App::start_update`) stable-sorts `SourceKind::installs_runtimes` targets to the end, so the gems, npm
+  `Session::start_update`) stable-sorts `SourceKind::installs_runtimes` targets to the end, so the gems, npm
   packages and pipx tools are updated while their runtime is still in place.
 - **`HOMEBREW_NO_AUTO_UPDATE` also freezes brew's catalog.** With it set, Homebrew 5 never downloads its
   API JSON again (`Homebrew::API.fetch_api_files!` gets no stale age), so `brew info --installed` kept
@@ -846,7 +855,7 @@ Things about the environment the code has to work around, all verified rather th
   and `window::row` gives the row the **Touch ID** elevation tag; a source group shows a tag only when
   every row in it has the same one. Other root-only steps (`launchctl`, `kext`, a privileged `script`) are
   not detected. A failure that still reaches the missing-tty message, because Touch ID for sudo is off or
-  the dialog was cancelled, becomes `Refusal::NeedsPassword` through `Brew::refusal`, so the row is
+  the dialog was cancelled, becomes `Refusal::NeedsPassword` through `Brew::trouble`, so the row is
   `Skipped` with that reason rather than `Failed`. An earlier version of this change opened Terminal to
   run `brew upgrade` there; it was dropped for the Touch ID route, which needs no extra action in the
   window.
@@ -880,7 +889,7 @@ Things about the environment the code has to work around, all verified rather th
   `npm error   <name>@<version> (<event>: <body>; …)` come from one place in npm
   (`@npmcli/arborist/lib/unreviewed-scripts.js`), and the version is split at the last `@` so scoped
   names survive. The target lands in `Outcome.blocked`, not `failed`, so there is no failure toast;
-  `App` keeps it in `approvals` (memory only) and opens the window, whose modal lists each package and
+  `Session` keeps it in `approvals` (memory only) and opens the window, whose modal lists each package and
   its scripts. A batch in which every target was blocked changed nothing, so it skips the usual
   post-update check (`Outcome::changed_packages`); otherwise **Allow and update** would sit disabled
   behind a full check of every source. **Allow and update** posts `approve:npm:<name>`; the worker reads
@@ -894,7 +903,7 @@ Things about the environment the code has to work around, all verified rather th
   running it. Unparseable output falls back to a plain failure. The pinned name is the one npm prints
   (self-reported); for an alias dependency npm matches on the resolved identity, so that approval would
   not take and the dialog would show again.
-- **`auto_approve_scripts` (off by default) skips the dialog, once.** When it is on, `App::on_updated`
+- **`auto_approve_scripts` (off by default) skips the dialog, once.** When it is on, `Session::on_updated`
   takes `update::auto_approvals(outcome, …)` and starts the approval run itself, for every blocked target
   in one batch, without opening the window. `update::run` marks any run that carried approvals as
   `Outcome.retried`, and `auto_approvals` returns nothing for a retried run. So a retry that is refused
@@ -1092,7 +1101,7 @@ the Start menu, a pinned icon or the exe, so the window opens once the `App` exi
 installer's autostart task, the macOS LaunchAgent fallback): tray only. A macOS login item carries no
 flag; `platform::launched_at_login` keeps it tray-only instead. **Replaced** — `--replaced`, self-update's
 relaunch: the "updated" notification, and it wins over `--background`. It stays tray-only unless the old
-instance's window was visible when the update finished. Then `on_replaced` adds `--window`, and the new
+instance's window was visible when the update finished. Then `App::handle` adds `--window`, and the new
 instance opens the window again. Without that, an update made from the window looked like Globlin had
 quit, because it came back only as a tray or menu-bar icon.
 
@@ -1161,7 +1170,7 @@ connection — so a restart is meant to retry, and a newer release lifts the blo
 
 The other half of that loop is a swap that works but a relaunch that does not. The process is still
 running the old image, so the next check would offer — and reinstall — the release already sitting on
-disk. The installed version is therefore recorded in `App.pending_restart`; `selfupdate::supersedes`
+disk. The installed version is therefore recorded in `Session.pending_restart`; `selfupdate::supersedes`
 filters it out of later checks, `start_self_update` refuses to run, and the menu reads `Restart to finish
 the update to <version>` instead of offering it again.
 
@@ -1257,7 +1266,7 @@ the same way the choco and winget one-prompt switches are hidden off Windows.
 
 **Silent updates** (`silent_updates`) reuses the "only notify on change" bookkeeping instead of adding
 its own. `notice::fresh` is the outdated packages whose stamp is not yet in `last_notified`;
-`App::announce_new_updates` skips the toast and hands exactly those to `start_update`. Because the
+`Session::announce_new_updates` skips the toast and hands exactly those to `start_update`. Because the
 stamps are remembered either way, a version that failed, was skipped or is in use is tried once and
 then left for the window — the re-check that follows every update would otherwise start the same batch
 again, UAC prompt included, forever. Turning the switch on runs **Update all** once, since everything
@@ -1310,13 +1319,22 @@ uninstalls silently, and checks that the exe, the Apps entry and the Run value a
 (`.github/installer-smoke.ps1`). The uninstaller re-launches itself from `%TEMP%` and returns at once,
 which is why the script polls for the removal instead of trusting `-Wait`.
 
+#### Architecture decisions
+
+| Date | Decision | Rejected | Why |
+| --- | --- | --- | --- |
+| 2026-12-29 | `Session` returns effects and `App` performs them | More pure helpers called from `App` | The helpers were tested but the order of the calls was not, and three queue bugs lived in that order. |
+| 2026-12-29 | `Queue` stays its own module and still takes the running `Activity` as an argument | Folding it into `Session` | The window reads `Queue::pending` through `View`, and its rules have their own tests. |
+| 2026-12-29 | A `PackageSource` runs its own special cases (`remove`, `with_programs_closed`, `trouble`); `change.rs` runs the common path | One command-building hook per case, sequenced by `update.rs` | The caller had to know which hook follows which, for one or two sources out of sixteen. |
+| 2026-12-29 | Settings switches are `config::Switch`, sent to the page as one `switches` map | A field, an action and an id per switch | A new switch now needs its `Config` field, the `Switch` arms and its row in `ui.html`. |
+
 ## Tests
 
 ```
 cargo test
 ```
 
-696 tests on Windows: 665 run by default (no network, no side effects), 31 `#[ignore]`d because they
+770 tests on Windows: 739 run by default (no network, no side effects), 31 `#[ignore]`d because they
 touch the real system — the HKCU Run key, a real toast, a real `npm install -g` (two of them), one that
 runs the real `npm config get/set` against a temporary userconfig, five icon/PNG dump tests (the `.ico`,
 the README images, the site images, the macOS iconset and the Linux hicolor icons), one that writes the

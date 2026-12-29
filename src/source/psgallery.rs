@@ -47,7 +47,7 @@ impl PackageSource for PsGallery {
         )
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, _version: &str) -> Option<Command> {
         let name = plain_name(name)?;
         Some(self.shell(&format!(
             "Update-Module -Name {} -Scope CurrentUser -Force",

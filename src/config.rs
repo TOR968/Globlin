@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::install;
-use crate::model::SourceKind;
+use crate::model::{PackageRef, SourceKind};
 use crate::platform;
 use crate::Result;
 
@@ -53,6 +53,65 @@ pub struct Sources {
     pub winget: bool,
     pub choco: bool,
     pub skills: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Switch {
+    AutoUpdate,
+    AutoApprove,
+    UpdateOnStart,
+    SilentUpdates,
+    ChocoOnePrompt,
+    WingetOnePrompt,
+    MonochromeIcon,
+}
+
+pub const SWITCHES: [Switch; 7] = [
+    Switch::AutoUpdate,
+    Switch::AutoApprove,
+    Switch::UpdateOnStart,
+    Switch::SilentUpdates,
+    Switch::ChocoOnePrompt,
+    Switch::WingetOnePrompt,
+    Switch::MonochromeIcon,
+];
+
+impl Switch {
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::AutoUpdate => "auto-update",
+            Self::AutoApprove => "auto-approve",
+            Self::UpdateOnStart => "update-on-start",
+            Self::SilentUpdates => "silent-updates",
+            Self::ChocoOnePrompt => "choco-one-prompt",
+            Self::WingetOnePrompt => "winget-one-prompt",
+            Self::MonochromeIcon => "monochrome-icon",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        SWITCHES.into_iter().find(|switch| switch.id() == id)
+    }
+
+    pub fn available_on(self, os: &str) -> bool {
+        match self {
+            Self::ChocoOnePrompt => SourceKind::Choco.available_on(os),
+            Self::WingetOnePrompt => SourceKind::Winget.available_on(os),
+            _ => true,
+        }
+    }
+
+    const fn slot(self, config: &mut Config) -> &mut bool {
+        match self {
+            Self::AutoUpdate => &mut config.auto_update,
+            Self::AutoApprove => &mut config.auto_approve_scripts,
+            Self::UpdateOnStart => &mut config.update_all_on_start,
+            Self::SilentUpdates => &mut config.silent_updates,
+            Self::ChocoOnePrompt => &mut config.choco_one_prompt,
+            Self::WingetOnePrompt => &mut config.winget_one_prompt,
+            Self::MonochromeIcon => &mut config.monochrome_icon,
+        }
+    }
 }
 
 impl Default for Config {
@@ -130,11 +189,28 @@ impl Config {
         Duration::from_secs(self.check_interval_hours.max(1) * 3600)
     }
 
-    pub fn is_ignored(&self, name: &str, source: SourceKind) -> bool {
-        let scoped = scoped_name(name, source);
+    pub const fn is_on(&self, switch: Switch) -> bool {
+        match switch {
+            Switch::AutoUpdate => self.auto_update,
+            Switch::AutoApprove => self.auto_approve_scripts,
+            Switch::UpdateOnStart => self.update_all_on_start,
+            Switch::SilentUpdates => self.silent_updates,
+            Switch::ChocoOnePrompt => self.choco_one_prompt,
+            Switch::WingetOnePrompt => self.winget_one_prompt,
+            Switch::MonochromeIcon => self.monochrome_icon,
+        }
+    }
+
+    pub const fn flip(&mut self, switch: Switch) {
+        let slot = switch.slot(self);
+        *slot = !*slot;
+    }
+
+    pub fn is_ignored(&self, package: &PackageRef) -> bool {
+        let key = package.key();
         self.ignore
             .iter()
-            .any(|ignored| ignored == name || *ignored == scoped)
+            .any(|ignored| *ignored == package.name || *ignored == key)
     }
 
     pub fn one_prompt_kinds(&self) -> Vec<SourceKind> {
@@ -190,29 +266,25 @@ impl Config {
         *slot = enabled;
     }
 
-    pub fn set_ignored(&mut self, name: &str, source: SourceKind, ignored: bool) {
-        let scoped = scoped_name(name, source);
+    pub fn set_ignored(&mut self, package: &PackageRef, ignored: bool) {
+        let key = package.key();
         if ignored {
-            if !self.is_ignored(name, source) {
-                self.ignore.push(scoped);
+            if !self.is_ignored(package) {
+                self.ignore.push(key);
             }
         } else {
             self.ignore
-                .retain(|entry| entry != name && *entry != scoped);
+                .retain(|entry| *entry != package.name && *entry != key);
         }
     }
 
     pub fn ignored_in(&self, source: SourceKind) -> Vec<String> {
-        let prefix = scoped_name("", source);
+        let prefix = PackageRef::new("", source).key();
         self.ignore
             .iter()
             .map(|entry| entry.strip_prefix(&prefix).unwrap_or(entry).to_string())
             .collect()
     }
-}
-
-fn scoped_name(name: &str, source: SourceKind) -> String {
-    format!("{}:{name}", source.label())
 }
 
 fn read_path() -> Option<PathBuf> {

@@ -99,16 +99,17 @@ impl PackageSource for Go {
         listed(installed, "go version -m", &output)
     }
 
-    fn update_command(&self, name: &str) -> Option<Command> {
+    fn update_command(&self, name: &str, _version: &str) -> Option<Command> {
         Some(self.command(&["install", &format!("{name}@latest")]))
     }
 
-    fn uninstall_command(&self, _name: &str) -> Option<Command> {
-        None
-    }
-
-    fn remove_directly(&self, name: &str) -> Option<Result<()>> {
-        Some(self.remove_binary(name))
+    fn remove(&self, name: &str) -> std::result::Result<(), String> {
+        self.remove_binary(name).map_err(|error| {
+            format!(
+                "removing {name} via go failed: {error}
+"
+            )
+        })
     }
 }
 
